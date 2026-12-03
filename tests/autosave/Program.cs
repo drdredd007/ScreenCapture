@@ -38,6 +38,20 @@ static class Tests
         var restored=JsonSerializer.Deserialize<LolAutoSaveOptions>(JsonSerializer.Serialize(options))!;
         Check(!restored.Enabled && restored.Events==options.Events,"event settings roundtrip");
     }
+    static void MatchCards(){
+        var end=Event(11,"GameEnd",1961);
+        end["Result"]="Win";
+        var data=JsonSerializer.Serialize(new{gameData=new{gameTime=1962},activePlayer=new{riotId="Player#EUW"},
+            allPlayers=new[]{new{riotId="Enemy#EUW",championName="Ashe",rawChampionName="game_character_displayname_Ashe",scores=new{kills=3,deaths=4,assists=5}},
+                new{riotId="Player#EUW",championName="Джинкс",rawChampionName="game_character_displayname_Jinx",scores=new{kills=14,deaths=3,assists=8}}},
+            events=new{Events=new[]{end}}});
+        var result=LolEvents.Parse(data);
+        Check(result.Match==new LolMatchInfo("Джинкс","Jinx",new(14,3,8),1961,true),"wrong player, score, duration or result on match card");
+        Check(LolEvents.Parse(data.Replace("\"Win\"","\"Lose\"")).Match!.Won==false,"defeat metadata");
+        var partial=LolEvents.Parse(data.Replace("GameEnd","Other").Replace("\"assists\":8","\"assists\":null"));
+        Check(partial.Match==new LolMatchInfo("Джинкс","Jinx"),"partial snapshot invented a final score or duration");
+        Check(LolEvents.Parse(Data(10,[])).Match==null,"missing fields created match data");
+    }
     static void MatchWindows(){
         // Kills at 60 and 70 share footage, the later fight at 180 is separate.
         var reel=new MatchHighlights("test.mp4",0,[Mark("1",60),Mark("2",70),Mark("2",70),Mark("3",180)]);
@@ -67,5 +81,5 @@ static class Tests
             Check(tile>0 && columns*(tile+10)<=width+.01,"tile rows overflow at "+width);
         }
     }
-    public static void Main(){ParserAndTracker();MatchWindows();MetadataAndLayout();Console.WriteLine($"PASS: {count} LoL parser, identity, deduplication, settings, match windows, partial tails, compressed chapters, metadata and tile-layout assertions.");}
+    public static void Main(){ParserAndTracker();MatchCards();MatchWindows();MetadataAndLayout();Console.WriteLine($"PASS: {count} LoL parser, identity, deduplication, settings, match windows, partial tails, compressed chapters, metadata and tile-layout assertions.");}
 }

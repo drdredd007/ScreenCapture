@@ -4,6 +4,17 @@ using System.Windows.Media;
 namespace Moments;
 public partial class MainWindow
 {
+    sealed record ChampionChoice(string Key,string Name){
+        public override string ToString()=>Name;
+    }
+    sealed record LibraryEntry(FileInfo File,ClipEvents? Markers,ChampionPortraits.Entry? Portrait){
+        public string? ChampionName=>Markers?.Match?.Champion??Portrait?.Name??Markers?.Match?.ChampionId;
+        public string? ChampionKey=>Portrait?.Id??Markers?.Match?.ChampionId??ChampionName;
+        public bool Contains(string query)=>File.Name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
+            ChampionName?.Contains(query,StringComparison.OrdinalIgnoreCase)==true || Portrait?.Name.Contains(query,StringComparison.OrdinalIgnoreCase)==true;
+    }
+    LibraryEntry[] libraryEntries=[];
+    bool refreshingChampions;
     void RefreshLibraryViewButtons(){
         ListViewButton.Background=(Brush)FindResource(cfg.LibraryTiles?"Panel":"SelectedSurface");
         TilesViewButton.Background=(Brush)FindResource(cfg.LibraryTiles?"SelectedSurface":"Panel");
@@ -12,7 +23,7 @@ public partial class MainWindow
     }
     void LibraryViewClick(object sender,RoutedEventArgs e){
         bool tiles=((Button)sender).Tag as string=="tiles";if(tiles==cfg.LibraryTiles)return;
-        cfg.LibraryTiles=tiles;cfg.Save();RefreshLibraryViewButtons();LoadLibrary();
+        cfg.LibraryTiles=tiles;cfg.Save();RefreshLibraryViewButtons();RenderLibrary();
     }
     void LibraryResized(object sender,SizeChangedEventArgs e){
         if(!initialized || !cfg.LibraryTiles)return;
@@ -22,18 +33,45 @@ public partial class MainWindow
             if(button.Content is StackPanel stack && stack.Children[0] is Border preview)preview.Height=(width-18)*9/16;
         }
     }
-    Button LibraryCard(FileInfo file,bool tiles,List<(Image,FileInfo)> thumbnails){
+    FrameworkElement MatchHeading(LibraryEntry entry){
+        var info=entry.Markers!.Match!;
+        var header=new DockPanel{LastChildFill=true};
+        if(entry.Portrait is { } champion){
+            var portrait=new Image{Source=ChampionPortraits.Portrait(champion),Tag="ChampionPortrait",Width=42,Height=42,
+                VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,0,9,0)};
+            DockPanel.SetDock(portrait,Dock.Left);header.Children.Add(portrait);
+        }
+        var details=new StackPanel();
+        var title=new WrapPanel();
+        title.Children.Add(new TextBlock{Text=entry.ChampionName??Home.ClipTitle(entry.File.Name),FontWeight=FontWeights.SemiBold,FontSize=17});
+        if(info.Won is bool won){
+            var label=new TextBlock{Text=won?"Victory":"Defeat",Foreground=won?(Brush)FindResource("Mint"):BrushOf("#F2A9A7"),
+                FontWeight=FontWeights.SemiBold,FontSize=11};
+            title.Children.Add(new Border{Background=(Brush)FindResource("Back"),CornerRadius=new CornerRadius(4),Padding=new Thickness(6,2,6,2),
+                Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center,Child=label});
+        }
+        details.Children.Add(title);
+        var stats=new List<string>();
+        if(info.Score is { } score)stats.Add($"{score.Kills} / {score.Deaths} / {score.Assists} KDA"+(info.DurationSeconds==null?" (last seen)":""));
+        if(info.DurationSeconds is double seconds && seconds>=0 && seconds<=TimeSpan.FromDays(1).TotalSeconds)
+            stats.Add(Home.Time(seconds)+" match");
+        if(stats.Count>0)details.Children.Add(new TextBlock{Text=string.Join("   ·   ",stats),Style=(Style)FindResource("Sub")});
+        header.Children.Add(details);return header;
+    }
+    Button LibraryCard(LibraryEntry entry,bool tiles,List<(Image,FileInfo)> thumbnails){
+        var file=entry.File;
+        var markers=entry.Markers;
         double width=LibraryLayout.TileWidth(ClipList.ActualWidth);
         var button=new Button{Background=(Brush)FindResource("Panel"),BorderBrush=(Brush)FindResource("Line"),HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Top,
             Margin=tiles?new Thickness(0,0,10,10):new Thickness(0,0,0,6),Padding=new Thickness(8),ToolTip=file.Name};
-        var image=new Image{Stretch=Stretch.Uniform};
+        var image=new Image{Tag="ClipThumbnail",Stretch=Stretch.Uniform};
         var preview=new Border{Background=BrushOf("#0C1116"),Child=image,CornerRadius=new CornerRadius(3),ClipToBounds=true};
         thumbnails.Add((image,file));
         var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-        words.Children.Add(new TextBlock{Text=Home.ClipTitle(file.Name),TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold,FontSize=15,
+        if(markers?.Match!=null)words.Children.Add(MatchHeading(entry));
+        else words.Children.Add(new TextBlock{Text=Home.ClipTitle(file.Name),TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold,FontSize=15,
             TextWrapping=tiles?TextWrapping.Wrap:TextWrapping.NoWrap,MaxHeight=tiles?42:24});
         words.Children.Add(new TextBlock{Text=$"{file.CreationTime:HH:mm}   ·   {file.Extension[1..].ToUpperInvariant()}   ·   {file.Length/1048576d:0.#} MB",Style=(Style)FindResource("Sub"),FontSize=12});
-        var markers=ClipEvents.Read(file.FullName);
         var tags=LibraryLayout.EventTags(markers);
         if(tags.Length>0){
             var badges=new WrapPanel{Tag="EventTags",Margin=new Thickness(0,5,0,0),ToolTip=markers!.Game+" · saved events"};
@@ -88,15 +126,40 @@ public partial class MainWindow
         };
         return jump;
     }
-    async void LoadLibrary()
-    {
-        int generation=++libraryGeneration;ClipList.Children.Clear();var filter=Search.Text.Trim();
-        var files=new DirectoryInfo(Home.Videos).EnumerateFiles("*",SearchOption.AllDirectories)
-            .Where(f=>new[]{".mp4",".mkv",".webm"}.Contains(f.Extension.ToLowerInvariant()) && f.Name.Contains(filter,StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(f=>f.CreationTimeUtc).ToArray();
-        LibraryCount.Text=files.Length==0?(filter.Length>0?"No matches":"No recordings yet. Your recordings and exports will appear here."):$"Recordings: {files.Length}   ·   Newest first   ·   Search by name or date";
+    void LoadLibrary(){
+        libraryEntries=new DirectoryInfo(Home.Videos).EnumerateFiles("*",SearchOption.AllDirectories)
+            .Where(f=>f.Extension.ToLowerInvariant() is ".mp4" or ".mkv" or ".webm")
+            .OrderByDescending(f=>f.CreationTimeUtc).Select(file=>{
+                var markers=ClipEvents.Read(file.FullName);
+                return new LibraryEntry(file,markers,ChampionPortraits.Find(markers?.Match));
+            }).ToArray();
+        var selected=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
+        var choices=libraryEntries.Where(e=>!string.IsNullOrWhiteSpace(e.ChampionKey)).DistinctBy(e=>e.ChampionKey,StringComparer.OrdinalIgnoreCase)
+            .Select(e=>new ChampionChoice(e.ChampionKey!,e.ChampionName!)).OrderBy(c=>c.Name,StringComparer.CurrentCultureIgnoreCase)
+            .Prepend(new ChampionChoice("","All champions")).ToArray();
+        refreshingChampions=true;
+        try{
+            ChampionFilter.ItemsSource=choices;
+            ChampionFilter.SelectedItem=choices.FirstOrDefault(c=>string.Equals(c.Key,selected,StringComparison.OrdinalIgnoreCase))??choices[0];
+        }finally{refreshingChampions=false;}
+        RenderLibrary();
+    }
+
+    void ChampionChanged(object sender,SelectionChangedEventArgs e){
+        if(initialized && page==1 && !refreshingChampions)RenderLibrary();
+    }
+
+    async void RenderLibrary(){
+        int generation=++libraryGeneration;
+        ClipList.Children.Clear();
+        string query=Search.Text.Trim();
+        string? champion=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
+        var files=libraryEntries.Where(e=>(string.IsNullOrEmpty(champion) || string.Equals(e.ChampionKey,champion,StringComparison.OrdinalIgnoreCase)) &&
+            e.Contains(query)).ToArray();
+        LibraryCount.Text=files.Length>0?$"Recordings: {files.Length}   ·   Newest first":
+            libraryEntries.Length==0?"No recordings yet. Your recordings and exports will appear here.":"No matches";
         var thumbnails=new List<(Image,FileInfo)>();
-        foreach(var group in files.GroupBy(f=>f.CreationTime.Date)){
+        foreach(var group in files.GroupBy(e=>e.File.CreationTime.Date)){
             ClipList.Children.Add(new TextBlock{Text=group.Key.ToString("MMM d, yyyy",System.Globalization.CultureInfo.GetCultureInfo("en-US")),Style=(Style)FindResource("Kicker"),Margin=new Thickness(0,16,0,7)});
             Panel container=cfg.LibraryTiles?new WrapPanel():new StackPanel();ClipList.Children.Add(container);
             foreach(var file in group)container.Children.Add(LibraryCard(file,cfg.LibraryTiles,thumbnails));

@@ -10,6 +10,7 @@ internal sealed class MatchReels(string folder)
     const string Journal="match-highlights.json";
     readonly List<MatchHighlights> matches=[];
     MatchHighlights? active;
+    LolMatchInfo? latestMatch;
     int firstSegment;
     bool ended,dirty;
     public int EventCount=>active?.Events.Length??0;
@@ -17,7 +18,7 @@ internal sealed class MatchReels(string folder)
     public IReadOnlySet<int> Reserved {get;private set;}=new HashSet<int>();
     public static bool HasJournal(string folder)=>File.Exists(Path.Combine(folder,Journal));
 
-    public void Observe(IEnumerable<ReplayEvent> incoming,bool newMatch,bool gameOver,double matchStart,double now){
+    public void Observe(IEnumerable<ReplayEvent> incoming,bool newMatch,bool gameOver,double matchStart,double now,LolMatchInfo? info=null){
         if(newMatch){
             int boundary=Math.Max(0,(int)Math.Floor(matchStart/Capture.Segment));
             if(active!=null){
@@ -26,17 +27,19 @@ internal sealed class MatchReels(string folder)
                 boundary=Math.Max(boundary,(int)(active.Events.Max(e=>e.RecordingTime)/Capture.Segment)+1);
                 Replace(active with{EndSegment=boundary});
             }
-            active=null;firstSegment=boundary;ended=false;
+            active=null;latestMatch=null;firstSegment=boundary;ended=false;
         }
         if(!ended){
+            if(info!=null)latestMatch=latestMatch?.WithLatest(info)??info;
             var batch=incoming.ToArray();
             if(batch.Length>0){
                 if(active==null){
                     string name=Path.GetFileName(Home.Unique(Home.Videos,"LoL · Match highlights","mp4"));
                     active=new(name,firstSegment,[]);matches.Add(active);
                 }
-                Replace(active with{Events=active.Events.Concat(batch).DistinctBy(e=>e.Id).ToArray()});
+                Replace(active with{Events=active.Events.Concat(batch).DistinctBy(e=>e.Id).ToArray(),Match=latestMatch});
             }
+            else if(active!=null && active.Match!=latestMatch)Replace(active with{Match=latestMatch});
             if(gameOver){
                 if(active!=null)Replace(active with{EndSegment=(int)Math.Ceiling((now+MatchHighlights.After)/Capture.Segment)});
                 active=null;ended=true;
@@ -121,7 +124,7 @@ internal sealed class MatchReels(string folder)
             if(apps==null)await Media.Remux(input,temp,duration:duration);
             else await apps.Mux(input,temp,0,duration,selected);
             // Publish metadata first. The library sees the MP4 only once both files are ready.
-            new ClipEvents("League of Legends",chapters).Save(output);
+            new ClipEvents("League of Legends",chapters,match.Match).Save(output);
             File.Move(temp,output,true);
         }finally{File.Delete(temp);File.Delete(manifest);File.Delete(repaired);}
     }

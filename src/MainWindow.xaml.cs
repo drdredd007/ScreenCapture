@@ -216,7 +216,7 @@ public partial class MainWindow : Window
     }
     void RemoveGame(object s,RoutedEventArgs e){if(GameList.SelectedItem is string file){cfg.Games.Remove(file);cfg.Save();RefreshGames();UpdateState();}}
     void OpenFolder(object s,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo(Home.Videos){UseShellExecute=true});
-    void SearchChanged(object s,TextChangedEventArgs e){if(initialized && page==1)LoadLibrary();}
+    void SearchChanged(object s,TextChangedEventArgs e){if(initialized && page==1)RenderLibrary();}
 
 }
 internal sealed class RegionPicker : Forms.Form

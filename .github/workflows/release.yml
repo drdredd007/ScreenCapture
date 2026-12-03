@@ -94,9 +94,7 @@ jobs:
           @"
           Moments $version for Windows 11 x64.
 
-          League of Legends auto-save now collects one match highlight reel with overlapping footage kept only once. Jump to a specific kill, multikill or objective from its library card. Manual hotkey replays still use the full configured buffer.
-
-          Updated capture, library and editor styling, with distinct event accents and visible keyboard focus.
+          League of Legends highlight cards show your champion, offline portrait, KDA, and the match result and duration when available. Choose My champion in the library and combine it with text search in either view.
 
           Download **$zip**, extract the whole archive to a writable folder, and run **Moments.exe**. FFmpeg and FFprobe are included. Requires **.NET Desktop Runtime 10 x64**.
 
