@@ -13,7 +13,7 @@ internal static class MatchReelChecks
         string ring=capture.Folder,assets=Home.Temp("match-test");
         string? result=null;
         try{
-            var events=new[]{new ReplayEvent("a","My kills",70,1,1),new ReplayEvent("b","Double kill",72,3,3),new ReplayEvent("c","Triple kill",429,360,360)};
+            var events=new[]{new ReplayEvent("a","My kills",70,1,1,"Ashe"),new ReplayEvent("b","Double kill",72,3,3),new ReplayEvent("c","My kills",429,360,360,"Ashe"),new ReplayEvent("d","My deaths",73,4,4,ShortWindow:true)};
             capture.Highlights.Observe([],false,false,0,1,new("Jinx","Jinx",new(1,0,0)));
             capture.Highlights.Observe(events,false,false,0,360);
             capture.Highlights.Observe(events,false,false,0,360);
@@ -35,7 +35,7 @@ internal static class MatchReelChecks
             var recovered=ClipEvents.Read(result)!;
             Check(recovered.Match==new LolMatchInfo("Jinx","Jinx",new(7,2,4)),"recovery lost champion or latest observed score");
             var chapters=recovered.Events;
-            Check(chapters.Select(c=>c.Seconds).SequenceEqual(new double[]{1,3,48}),"compressed video chapters");
+            Check(chapters.Select(c=>c.Seconds).SequenceEqual(new double[]{1,3,4,48}),"compressed video chapters");
             var info=await Media.Probe(result);
             Check(Math.Abs(info.Duration-54)<.12 && info.Tracks.Select(t=>t.Name).SequenceEqual(new[]{"Game","Chat"}),"wrong duration or separated tracks");
             foreach(var (time,channel) in new[]{(3,0),(48,2)}){
@@ -43,6 +43,24 @@ internal static class MatchReelChecks
                 await Proc.Run("ffmpeg",["-v","error","-y","-ss",time.ToString(),"-i",result,"-map","0:v:0","-frames:v","1","-vf","scale=1:1,format=rgb24","-f","rawvideo",raw]);
                 Check(File.ReadAllBytes(raw)[channel]>200,"chapter did not seek to the expected fight");
             }
+            var targets=DeathMontage.Targets(chapters,info.Duration);
+            Check(targets.Length==2 && targets[0].Victim=="Ashe" && targets[1].Victim==null,"victim selection or own death missing after journal recovery");
+            var ranges=targets[0].Ranges(.5,.5,2,info);
+            Check(ranges.SequenceEqual(new[]{new Interval(.5,1.5),new Interval(47.5,48.5)}),"death montage used game clock or wrong offsets");
+            var montage=await Media.Export(result,"Ashe · death montage","mp4",ranges,info.Tracks,(_,_)=>{},default);
+            try{
+                var rendered=await Media.Probe(montage);
+                Check(Math.Abs(rendered.Duration-2)<.12 && rendered.Tracks.Select(t=>t.Name).SequenceEqual(new[]{"Game","Chat"}),"two one-second cuts or selected audio tracks lost");
+                foreach(var (time,channel) in new[]{("0.4",0),("1.4",2)}){
+                    string pixel=Path.Combine(assets,"montage.raw");
+                    await Proc.Run("ffmpeg",["-v","error","-y","-ss",time,"-i",montage,"-frames:v","1","-vf","scale=1:1,format=rgb24","-f","rawvideo",pixel]);
+                    Check(File.ReadAllBytes(pixel)[channel]>200,"exported wrong death or order");
+                }
+            }finally{File.Delete(montage);}
+            var edges=DeathMontage.Targets([new("Death",0,10),new("My deaths",0,10),new("My deaths",53.9,100),new("My kills",1,70),
+                new("Assist",3,72,"Ashe"),new("My deaths",double.NaN,70)],54);
+            Check(edges.Length==1 && edges[0].Ranges(.5,.5,2,info with{Duration=54,Fps=10}).SequenceEqual(new[]{new Interval(0,.5),new Interval(53.4,54)}),"legacy deaths, duplicates, bounds or unknown victim");
+            Check(edges[0].Ranges(.5,.5,1,info).Length==1 && edges[0].Ranges(0,0,1,info).Length==0,"episode limit or empty interval");
             // Crash after the rename but before the journal was retired.
             File.WriteAllText(journal,snapshot);await MatchReels.Recover(ring);
             Check(!File.Exists(journal) && Directory.GetFiles(Home.Videos,"*.mp4").Count(f=>!existing.Contains(f))==1,"retry created a second reel");

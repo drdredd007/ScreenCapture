@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     readonly Settings cfg=Settings.Load();
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(1)};
     readonly SemaphoreSlim gate=new(1,1);
-    internal readonly EditingWorkspace Editing=new();
+    internal readonly EditingWorkspace Editing;
     readonly Forms.NotifyIcon tray=new();
     readonly EventWaitHandle showEvent=new(false,EventResetMode.AutoReset,@"Local\MomentsStudio_Show");
     RegisteredWaitHandle? waiter;
@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     public MainWindow():this(new UpdateService()){}
     internal MainWindow(UpdateService updates,IUpdateInstaller? installer=null,Action? restart=null)
     {
+        Editing=new(cfg);
         updateService=updates;updateInstaller=installer??new UpdateInstaller();restartForUpdate=restart??Close;InitializeComponent();InitializeUpdates();
         Editing.LibraryChanged+=()=>{if(!quitting && page==1)LoadLibrary();};
         Editing.WindowsChanged+=()=>{if(!quitting)UpdateButtons(updateCancel!=null);};

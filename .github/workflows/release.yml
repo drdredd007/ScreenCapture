@@ -94,7 +94,9 @@ jobs:
           @"
           Moments $version for Windows 11 x64.
 
-          League of Legends highlight cards show your champion, offline portrait, KDA, and the match result and duration when available. Choose My champion in the library and combine it with text search in either view.
+          Create an MP4 death montage from a League match card. Pick an enemy champion you killed or My deaths, choose all episodes or the first N, and set the seconds before and after each death (0.5 each by default).
+
+          Auto-save can keep short kill and death windows alongside full highlights in a single match recording. Previously saved personal death markers also work.
 
           Download **$zip**, extract the whole archive to a writable folder, and run **Moments.exe**. FFmpeg and FFprobe are included. Requires **.NET Desktop Runtime 10 x64**.
 

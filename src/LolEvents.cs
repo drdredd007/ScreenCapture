@@ -12,6 +12,9 @@ internal enum LolEventKind
 internal sealed class LolAutoSaveOptions
 {
     public bool Enabled {get;set;}=true;
+    public bool KeepAutoCutFootage {get;set;}=true;
+    public double CutBefore {get;set;}=.5;
+    public double CutAfter {get;set;}=.5;
     public LolEventKind Events {get;set;}=LolEventKind.Kill|LolEventKind.DoubleKill|LolEventKind.TripleKill|LolEventKind.QuadraKill|LolEventKind.Pentakill|LolEventKind.DragonSteal|LolEventKind.BaronSteal|LolEventKind.HeraldSteal;
     public static readonly (LolEventKind Kind,string Label)[] Choices=[
         (LolEventKind.Kill,"My kills"),(LolEventKind.Death,"My deaths"),(LolEventKind.Assist,"My assists"),
@@ -20,7 +23,7 @@ internal sealed class LolAutoSaveOptions
         (LolEventKind.DragonSteal,"My dragon steals"),(LolEventKind.BaronSteal,"My Baron steals"),(LolEventKind.HeraldSteal,"My Herald steals")];
     public static string Label(LolEventKind kind)=>Choices.FirstOrDefault(c=>c.Kind==kind).Label??"LoL event";
 }
-internal sealed record LolEvent(string Id,double GameTime,LolEventKind Kind,string Label);
+internal sealed record LolEvent(string Id,double GameTime,LolEventKind Kind,string Label,string? VictimChampion=null);
 internal sealed record LolScore(int Kills,int Deaths,int Assists);
 internal sealed record LolMatchInfo(string? Champion=null,string? ChampionId=null,LolScore? Score=null,double? DurationSeconds=null,bool? Won=null)
 {
@@ -64,6 +67,18 @@ internal static class LolEvents
         aliases.UnionWith(Names(own[0]));
         aliases.RemoveWhere(name=>list.Count(p=>Names(p).Contains(name,StringComparer.OrdinalIgnoreCase))>1);
         bool IsMe(string name)=>name.Length>0 && aliases.Contains(name);
+        // Short names can collide across Riot tags. Only resolve a unique scoreboard row.
+        var roster=list.SelectMany(p=>Names(p).Distinct(StringComparer.OrdinalIgnoreCase).Select(alias=>(alias,p)))
+            .ToLookup(pair=>pair.alias,pair=>pair.p,StringComparer.OrdinalIgnoreCase);
+        string? KilledChampion(string victim){
+            var candidates=roster[victim].Take(2).ToArray();
+            if(candidates.Length!=1 || IsMe(victim))return null;
+            var target=candidates[0];
+            string side=Text(own[0],"team");
+            if(side.Length>0 && side.Equals(Text(target,"team"),StringComparison.OrdinalIgnoreCase))return null;
+            string name=Text(target,"championName").Trim();
+            return name.Length>0?name:null;
+        }
         List<LolEvent> result=[];double? duration=null;bool? won=null;
         if(root.TryGetProperty("events",out var events) && events.ValueKind==JsonValueKind.Object && events.TryGetProperty("Events",out var array) && array.ValueKind==JsonValueKind.Array)
         foreach(var e in array.EnumerateArray()){
@@ -74,11 +89,12 @@ internal static class LolEvents
                 won=Text(e,"Result").ToLowerInvariant() switch{"win"=>true,"lose"=>false,_=>null};
             }
             bool killer=IsMe(Text(e,"KillerName"));
+            string victim=Text(e,"VictimName");
             bool assist=e.TryGetProperty("Assisters",out var helpers) && helpers.ValueKind==JsonValueKind.Array && helpers.EnumerateArray().Any(p=>p.ValueKind==JsonValueKind.String && IsMe(p.GetString()??""));
             bool stolen=e.TryGetProperty("Stolen",out var theft) && (theft.ValueKind==JsonValueKind.True || theft.ValueKind==JsonValueKind.String && bool.TryParse(theft.GetString(),out bool yes) && yes);
             LolEventKind kind=name switch{
                 "ChampionKill" when killer=>LolEventKind.Kill,
-                "ChampionKill" when IsMe(Text(e,"VictimName"))=>LolEventKind.Death,
+                "ChampionKill" when IsMe(victim)=>LolEventKind.Death,
                 "ChampionKill" when assist=>LolEventKind.Assist,
                 "Multikill" when killer && Number(e,"KillStreak",out double streak)=>streak switch{2=>LolEventKind.DoubleKill,3=>LolEventKind.TripleKill,4=>LolEventKind.QuadraKill,5=>LolEventKind.Pentakill,_=>LolEventKind.None},
                 "DragonKill" when killer||assist=>stolen && killer?LolEventKind.DragonSteal:LolEventKind.Dragon,
@@ -86,7 +102,8 @@ internal static class LolEvents
                 "HeraldKill" when killer||assist=>stolen && killer?LolEventKind.HeraldSteal:LolEventKind.Herald,
                 _=>LolEventKind.None};
             // Keep unselected/enemy events in the stream so changing filters cannot replay history.
-            result.Add(new(id.GetRawText()+":"+name+":"+at.ToString("R",System.Globalization.CultureInfo.InvariantCulture),at,kind,LolAutoSaveOptions.Label(kind)));
+            result.Add(new(id.GetRawText()+":"+name+":"+at.ToString("R",System.Globalization.CultureInfo.InvariantCulture),at,kind,LolAutoSaveOptions.Label(kind),
+                kind==LolEventKind.Kill?KilledChampion(victim):null));
         }
         return new(time,player,result.ToArray(),duration.HasValue,MatchInfo(own[0],duration,won));
     }
