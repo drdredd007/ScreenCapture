@@ -46,7 +46,7 @@ public partial class MainWindow
                 var marker=new ReplayEvent(item.Id,item.Label,item.GameTime,position,now);
                 markers.Add(marker);
             }
-            session.Highlights.Observe(markers,lolTracker.NewMatch,snapshot.GameOver,now-snapshot.GameTime,now);
+            session.Highlights.Observe(markers,lolTracker.NewMatch,snapshot.GameOver,now-snapshot.GameTime,now,snapshot.Match);
             lolStatus="LoL connected · "+snapshot.Player;
         }catch(Exception ex) when(ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException){
             if(epoch==lolEpoch && ReferenceEquals(capture,session))lolStatus="Waiting for the LoL live game connection";

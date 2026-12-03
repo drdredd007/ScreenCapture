@@ -14,8 +14,10 @@ internal static class MatchReelChecks
         string? result=null;
         try{
             var events=new[]{new ReplayEvent("a","My kills",70,1,1),new ReplayEvent("b","Double kill",72,3,3),new ReplayEvent("c","Triple kill",429,360,360)};
+            capture.Highlights.Observe([],false,false,0,1,new("Jinx","Jinx",new(1,0,0)));
             capture.Highlights.Observe(events,false,false,0,360);
             capture.Highlights.Observe(events,false,false,0,360);
+            capture.Highlights.Observe([],false,false,0,361,new(Score:new(7,2,4)));
             foreach(string color in new[]{"red","blue"})
                 await Proc.Run("ffmpeg",["-v","error","-y","-f","lavfi","-i",$"color={color}:s=64x64:r=10","-t","2","-c:v","libx264","-bf","0",Path.Combine(assets,color+".mkv")]);
             for(int n=0;n<=182;n++)
@@ -30,7 +32,9 @@ internal static class MatchReelChecks
             var existing=Directory.GetFiles(Home.Videos,"*.mp4").ToHashSet();
             await MatchReels.Recover(ring);
             result=Directory.GetFiles(Home.Videos,"*.mp4").Single(f=>!existing.Contains(f));
-            var chapters=ClipEvents.Read(result)!.Events;
+            var recovered=ClipEvents.Read(result)!;
+            Check(recovered.Match==new LolMatchInfo("Jinx","Jinx",new(7,2,4)),"recovery lost champion or latest observed score");
+            var chapters=recovered.Events;
             Check(chapters.Select(c=>c.Seconds).SequenceEqual(new double[]{1,3,48}),"compressed video chapters");
             var info=await Media.Probe(result);
             Check(Math.Abs(info.Duration-54)<.12 && info.Tracks.Select(t=>t.Name).SequenceEqual(new[]{"Game","Chat"}),"wrong duration or separated tracks");
@@ -43,13 +47,14 @@ internal static class MatchReelChecks
             File.WriteAllText(journal,snapshot);await MatchReels.Recover(ring);
             Check(!File.Exists(journal) && Directory.GetFiles(Home.Videos,"*.mp4").Count(f=>!existing.Contains(f))==1,"retry created a second reel");
             var successive=new MatchReels(ring);
-            successive.Observe([events[0]],false,true,0,4);
+            successive.Observe([events[0]],false,true,0,4,new("Jinx","Jinx",new(1,2,3),100,true));
             successive.Observe([],true,false,320,321);
             successive.Observe([events[0] with{RecordingTime=330}],false,false,320,331);
             var first=await successive.Publish(null,false);
             var second=await successive.Publish(null,true);
             Check(first!=null && second!=null && first!=second && ClipEvents.Read(first)!.Events.Single().Seconds==1 &&
                 ClipEvents.Read(second)!.Events.Single().Seconds==10,"consecutive matches shared a reel or chapter");
+            Check(ClipEvents.Read(first!)!.Match?.Won==true && ClipEvents.Read(second!)!.Match==null,"new match inherited previous champion or outcome");
             foreach(var file in new[]{first!,second!}){File.Delete(file);File.Delete(file+".events.json");}
             note("Match reel: overlapping highlights, ring pruning, retained audio tracks, decoded chapter positions and idempotent recovery passed.");
         }finally{

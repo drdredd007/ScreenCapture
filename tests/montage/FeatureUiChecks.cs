@@ -30,7 +30,7 @@ internal static class FeatureUiChecks
     }
     static async Task Thumbnails(Window window){
         for(int i=0;i<300;i++){
-            var images=Images(Find<StackPanel>(window,"ClipList")).ToArray();
+            var images=Images(Find<StackPanel>(window,"ClipList")).Where(i=>Equals(i.Tag,"ClipThumbnail")).ToArray();
             if(images.Length==8 && images.All(image=>image.Source!=null))return;
             await Task.Delay(100);
         }
@@ -47,6 +47,10 @@ internal static class FeatureUiChecks
         for(int i=2;i<=8;i++)File.Copy(source,Path.Combine(Home.Videos,$"sample {i:00} — a longer recording name for layout.mp4"));
         File.SetCreationTime(source,DateTime.Now.AddDays(-1));
         ClipEvents.Write(source,0,80,[new("1","My kills",720,16,16),new("2","My kills",728,24,24),new("3","Double kill",728,24,24),new("4","Triple kill",1121,68,68)]);
+        var metadata=ClipEvents.Read(source)!;
+        (metadata with{Match=new("Jinx","Jinx",new(14,3,8),1961,true)}).Save(source);
+        string incomplete=Path.Combine(Home.Videos,"sample 02 — a longer recording name for layout.mp4");
+        new ClipEvents("League of Legends",[],new("Ashe","Ashe",new(0,0,1))).Save(incomplete);
         var releases=new FakeReleases{Tag="v9.0.0",Delay=150};
         var installer=new FakeInstaller();bool restart=false;
         var window=new MainWindow(new UpdateService(new HttpClient(releases)),installer,()=>restart=true);window.Show();await Layout(window);
@@ -64,8 +68,24 @@ internal static class FeatureUiChecks
         foreach(var wrap in Find<StackPanel>(window,"ClipList").Children.OfType<WrapPanel>())foreach(var card in wrap.Children.OfType<Button>())
             Require(card.ActualWidth<=wrap.ActualWidth && card.ActualHeight>100,"tile exceeds viewport or preview missing");
         Shot(window,Path.Combine(reportDirectory,"library-tiles-compact.png"));
+        var championFilter=Find<ComboBox>(window,"ChampionFilter");
+        Require(championFilter.Items.Cast<object>().Select(x=>x.ToString()).SequenceEqual(new[]{"All champions","Ashe","Jinx"}),"wrong champion filter options");
+        championFilter.SelectedIndex=1;await Layout(window);
+        Require(Cards(window).Count()==1 && Text(Cards(window).Single()).Contains("last seen"),"partial match presented as final or wrong champion");
+        championFilter.SelectedIndex=2;await Layout(window);
+        Require(Cards(window).Count()==1 && Text(Cards(window).Single()).Contains("Victory") && Text(Cards(window).Single()).Contains("14 / 3 / 8 KDA") &&
+            Text(Cards(window).Single()).Contains("32:41 match") && Images(Cards(window).Single()).Any(i=>Equals(i.Tag,"ChampionPortrait") && i.Source is CroppedBitmap),
+            "champion card, match clock or offline portrait missing");
+        Find<TextBox>(window,"Search").Text="sample";await Layout(window);Require(!Cards(window).Any(),"text search bypassed champion filter");
+        Find<TextBox>(window,"Search").Text="jiNX";await Layout(window);Require(Cards(window).Count()==1,"champion search case handling");
+        championFilter.SelectedIndex=0;
+        Find<TextBox>(window,"Search").Text="";await Layout(window);Require(Cards(window).Count()==8,"legacy recordings missing after reset");
+        championFilter.SelectedIndex=2;
         Find<TextBox>(window,"Search").Text="Match highlights";await Layout(window);Require(Cards(window).Count()==1,"tile search differs from list search");await Layout(window);Shot(window,Path.Combine(reportDirectory,"library-event-badges-tiles.png"));
         Click(window,"ListViewButton");await Layout(window);Require(Cards(window).Count()==1 && !Settings.Load().LibraryTiles,"list switch lost filter or persistence");Shot(window,Path.Combine(reportDirectory,"library-event-badges-list.png"));
+        Require(championFilter.SelectedItem?.ToString()=="Jinx","view switch reset champion filter");
+        Click(window,"CaptureNav");Click(window,"LibraryNav");await Layout(window);
+        Require(championFilter.SelectedItem?.ToString()=="Jinx" && Cards(window).Count()==1,"library refresh reset champion filter");
         var triple=DescendantButtons(Cards(window).Single()).Single(b=>Text(b).Contains("Triple kill"));
         triple.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var preview=Application.Current.Windows.OfType<Editor>().Single();

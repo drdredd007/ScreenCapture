@@ -17,7 +17,18 @@
  </StackPanel></Border>
  <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><TextBlock Style="{StaticResource Kicker}" Text="GAME REPLAYS"/><TextBlock x:Name="ReplayTitle" Style="{StaticResource H2}" Margin="0,5,0,3"/><TextBlock x:Name="ReplayHint" Style="{StaticResource Sub}"/><TextBlock x:Name="AutoSaveStatus" Style="{StaticResource Sub}" Foreground="{StaticResource Mint}" Margin="0,6,0,0" TextWrapping="Wrap"/><WrapPanel Margin="0,12,0,0"><Button x:Name="SaveReplayButton" Content="Save replay" IsEnabled="False" Click="ReplayClick"/><Button Content="Choose games" Click="GamesClick"/></WrapPanel></StackPanel></Border>
  </StackPanel>
- <StackPanel x:Name="LibraryPage" Visibility="Collapsed"><DockPanel Margin="0,0,0,14"><Button Content="Open recordings folder ↗" DockPanel.Dock="Right" Click="OpenFolder" Margin="8,0,0,0"/><DockPanel><TextBlock DockPanel.Dock="Left" Text="Search" Style="{StaticResource Sub}" Margin="0,0,8,0"/><TextBox x:Name="Search" ToolTip="Search by name or date" TextChanged="SearchChanged"/></DockPanel></DockPanel><DockPanel Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel><StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/></StackPanel>
+ <StackPanel x:Name="LibraryPage" Visibility="Collapsed">
+  <Grid Margin="0,0,0,12">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Margin="0,0,12,0"><TextBlock Text="Search" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
+    <TextBox x:Name="Search" MinHeight="36" ToolTip="Search by name, date or champion" TextChanged="SearchChanged"/></StackPanel>
+   <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="My champion" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
+    <ComboBox x:Name="ChampionFilter" AutomationProperties.Name="My champion" SelectionChanged="ChampionChanged"/></StackPanel>
+   <Button Grid.Column="2" Content="Open recordings folder ↗" Click="OpenFolder" VerticalAlignment="Bottom" Margin="0" MinHeight="36"/>
+  </Grid>
+  <DockPanel Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+  <StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/>
+ </StackPanel>
  <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
  <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource Kicker}" Text="REPLAYS"/><CheckBox x:Name="AutoBox" Content="Start the replay buffer when a selected game launches" Click="SettingsChanged"/><WrapPanel Margin="0,6,0,0"><StackPanel Margin="0,0,18,0"><TextBlock Text="Replay length" Style="{StaticResource Sub}"/><ComboBox x:Name="LengthBox" SelectionChanged="SettingsChanged"/></StackPanel><StackPanel><TextBlock Text="Save replay" Style="{StaticResource Sub}"/><Button x:Name="HotkeyButton" MinWidth="170" Margin="0" Padding="12,7" Click="ListenHotkey" ToolTip="Click, then press your shortcut"/></StackPanel></WrapPanel>
  <TextBlock x:Name="HotkeyHelp" Style="{StaticResource Sub}" Margin="0,6,0,0" Text="Click the shortcut to change it."/>

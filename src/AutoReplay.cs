@@ -4,7 +4,7 @@ namespace Moments;
 internal sealed record ReplayEvent(string Id,string Label,double GameTime,double RecordingTime,double DetectedAt);
 // Segment numbers are on the capture clock. A sorted set makes both
 // overlapping event windows and repeated API snapshots safe to combine.
-internal sealed record MatchHighlights(string Output, int FirstSegment, ReplayEvent[] Events, int? EndSegment=null)
+internal sealed record MatchHighlights(string Output, int FirstSegment, ReplayEvent[] Events, int? EndSegment=null, LolMatchInfo? Match=null)
 {
     internal const int SegmentSeconds=2, Before=30, After=15;
 
@@ -31,7 +31,7 @@ internal sealed record MatchHighlights(string Output, int FirstSegment, ReplayEv
     }
 }
 internal sealed record ClipEvent(string Label,double Seconds,double GameTime);
-internal sealed record ClipEvents(string Game,ClipEvent[] Events)
+internal sealed record ClipEvents(string Game,ClipEvent[] Events,LolMatchInfo? Match=null)
 {
     public static ClipEvents? Read(string video){
         try{return JsonSerializer.Deserialize<ClipEvents>(File.ReadAllText(video+".events.json"));}

@@ -21,12 +21,32 @@ internal sealed class LolAutoSaveOptions
     public static string Label(LolEventKind kind)=>Choices.FirstOrDefault(c=>c.Kind==kind).Label??"LoL event";
 }
 internal sealed record LolEvent(string Id,double GameTime,LolEventKind Kind,string Label);
-internal sealed record LolSnapshot(double GameTime,string Player,LolEvent[] Events,bool GameOver=false);
+internal sealed record LolScore(int Kills,int Deaths,int Assists);
+internal sealed record LolMatchInfo(string? Champion=null,string? ChampionId=null,LolScore? Score=null,double? DurationSeconds=null,bool? Won=null)
+{
+    public LolMatchInfo WithLatest(LolMatchInfo update)=>new(update.Champion??Champion,update.ChampionId??ChampionId,
+        update.Score??Score,update.DurationSeconds??DurationSeconds,update.Won??Won);
+}
+internal sealed record LolSnapshot(double GameTime,string Player,LolEvent[] Events,bool GameOver=false,LolMatchInfo? Match=null);
 internal static class LolEvents
 {
     static string Text(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object && e.TryGetProperty(key,out var v) && v.ValueKind==JsonValueKind.String ? v.GetString()??"" : "";
     static IEnumerable<string> Names(JsonElement e)=>new[]{Text(e,"riotId"),Text(e,"summonerName"),Text(e,"riotIdGameName")}.Where(s=>s.Length>0);
     static bool Number(JsonElement e,string key,out double value){value=0;return e.ValueKind==JsonValueKind.Object && e.TryGetProperty(key,out var v) && v.ValueKind==JsonValueKind.Number && v.TryGetDouble(out value) && double.IsFinite(value);}
+    static int? Count(JsonElement scores,string key)=>
+        scores.ValueKind==JsonValueKind.Object && scores.TryGetProperty(key,out var value) && value.ValueKind==JsonValueKind.Number &&
+        value.TryGetInt32(out int count) && count>=0 ? count : null;
+
+    static LolMatchInfo? MatchInfo(JsonElement player,double? duration,bool? won){
+        string champion=Text(player,"championName").Trim();
+        const string prefix="game_character_displayname_";
+        string raw=Text(player,"rawChampionName");
+        string? id=raw.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) && raw.Length>prefix.Length ? raw[prefix.Length..] : null;
+        player.TryGetProperty("scores",out var scores);
+        LolScore? score=Count(scores,"kills") is int k && Count(scores,"deaths") is int d && Count(scores,"assists") is int a ? new(k,d,a) : null;
+        return champion.Length==0 && id==null && score==null && duration==null ? null : new(champion.Length>0?champion:null,id,score,duration,won);
+    }
+
     public static LolSnapshot Parse(string json)
     {
         using var doc=JsonDocument.Parse(json);var root=doc.RootElement;
@@ -44,11 +64,16 @@ internal static class LolEvents
         aliases.UnionWith(Names(own[0]));
         aliases.RemoveWhere(name=>list.Count(p=>Names(p).Contains(name,StringComparer.OrdinalIgnoreCase))>1);
         bool IsMe(string name)=>name.Length>0 && aliases.Contains(name);
-        List<LolEvent> result=[];bool gameOver=false;
+        List<LolEvent> result=[];double? duration=null;bool? won=null;
         if(root.TryGetProperty("events",out var events) && events.ValueKind==JsonValueKind.Object && events.TryGetProperty("Events",out var array) && array.ValueKind==JsonValueKind.Array)
         foreach(var e in array.EnumerateArray()){
             if(!Number(e,"EventTime",out double at) || at<0 || at>time+2 || !e.TryGetProperty("EventID",out var id))continue;
-            var name=Text(e,"EventName");if(name=="GameEnd")gameOver=true;bool killer=IsMe(Text(e,"KillerName"));
+            var name=Text(e,"EventName");
+            if(name=="GameEnd"){
+                duration=at;
+                won=Text(e,"Result").ToLowerInvariant() switch{"win"=>true,"lose"=>false,_=>null};
+            }
+            bool killer=IsMe(Text(e,"KillerName"));
             bool assist=e.TryGetProperty("Assisters",out var helpers) && helpers.ValueKind==JsonValueKind.Array && helpers.EnumerateArray().Any(p=>p.ValueKind==JsonValueKind.String && IsMe(p.GetString()??""));
             bool stolen=e.TryGetProperty("Stolen",out var theft) && (theft.ValueKind==JsonValueKind.True || theft.ValueKind==JsonValueKind.String && bool.TryParse(theft.GetString(),out bool yes) && yes);
             LolEventKind kind=name switch{
@@ -63,7 +88,7 @@ internal static class LolEvents
             // Keep unselected/enemy events in the stream so changing filters cannot replay history.
             result.Add(new(id.GetRawText()+":"+name+":"+at.ToString("R",System.Globalization.CultureInfo.InvariantCulture),at,kind,LolAutoSaveOptions.Label(kind)));
         }
-        return new(time,player,result.ToArray(),gameOver);
+        return new(time,player,result.ToArray(),duration.HasValue,MatchInfo(own[0],duration,won));
     }
 }
 internal sealed class LolEventTracker
