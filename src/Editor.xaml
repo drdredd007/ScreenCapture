@@ -34,6 +34,17 @@
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,3,0">
     <TextBlock Text="CLIP SETTINGS" Style="{StaticResource Section}"/><TextBlock Text="Export name" Style="{StaticResource Field}"/><TextBox x:Name="OutputName" MaxLength="80"/>
     <TextBlock Text="Format" Style="{StaticResource Field}"/><ComboBox x:Name="FormatBox"/><TextBlock x:Name="ResultLength" TextWrapping="Wrap" Foreground="#B6C8DD" Margin="0,9,0,0" FontSize="12"/>
+    <StackPanel x:Name="AutoCutSection" Visibility="Collapsed">
+     <Border Style="{StaticResource Rule}"/><TextBlock Text="DEATH MONTAGE" Style="{StaticResource Section}"/>
+     <TextBlock Text="Whose deaths?" Style="{StaticResource Field}"/><ComboBox x:Name="AutoCutTarget" AutomationProperties.Name="Whose deaths" SelectionChanged="AutoCutTargetChanged"/>
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel><TextBlock Text="Before (s)" Style="{StaticResource Field}"/><TextBox x:Name="AutoCutBefore" AutomationProperties.Name="Seconds before death" TextChanged="AutoCutLengthChanged"/></StackPanel>
+      <StackPanel Grid.Column="2"><TextBlock Text="After (s)" Style="{StaticResource Field}"/><TextBox x:Name="AutoCutAfter" AutomationProperties.Name="Seconds after death" TextChanged="AutoCutLengthChanged"/></StackPanel>
+     </Grid>
+     <TextBlock Text="Episodes in match order" Style="{StaticResource Field}"/><ComboBox x:Name="AutoCutCount" AutomationProperties.Name="Number of episodes" SelectionChanged="AutoCutLengthChanged"/>
+     <TextBlock x:Name="AutoCutSummary" Style="{StaticResource Sub}" Margin="0,8,0,6"/>
+     <Button x:Name="AutoCutExport" Content="Export montage · MP4" Click="AutoCutExportClick" IsEnabled="False" Style="{StaticResource Accent}" Margin="0"/>
+    </StackPanel>
     <StackPanel x:Name="GameEventsSection" Visibility="Collapsed"><Border Style="{StaticResource Rule}"/><TextBlock Text="GAME EVENTS" Style="{StaticResource Section}"/><StackPanel x:Name="GameEventLinks" Margin="0,8,0,0"/></StackPanel>
     <Border Style="{StaticResource Rule}"/><TextBlock Text="CUTS" Style="{StaticResource Section}"/><TextBlock x:Name="CutHint" Style="{StaticResource Field}" Text="Set markers A and B to select a range."/>
     <ListBox x:Name="CutList" MaxHeight="106" BorderThickness="0" Visibility="Collapsed"/><Button x:Name="RestoreCut" Content="Restore selected cut" Style="{StaticResource Tool}" Margin="0,6,0,0" Click="UndoCut" Visibility="Collapsed"/>

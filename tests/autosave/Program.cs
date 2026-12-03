@@ -52,6 +52,25 @@ static class Tests
         Check(partial.Match==new LolMatchInfo("Джинкс","Jinx"),"partial snapshot invented a final score or duration");
         Check(LolEvents.Parse(Data(10,[])).Match==null,"missing fields created match data");
     }
+    static void Victims(){
+        var inputs=new[]{
+            Event(1,"ChampionKill",1,victim:"Enemy#1"),Event(2,"ChampionKill",2,victim:"OtherEnemy"),
+            Event(3,"ChampionKill",3,victim:"Twin"),Event(4,"ChampionKill",4,victim:"Ally#1"),
+            Event(5,"ChampionKill",5,killer:"Turret",victim:"Me#1"),Event(6,"ChampionKill",6,killer:"Ally#1",victim:"Enemy#1",assists:["Me#1"])};
+        foreach(var e in inputs.Take(4))e["KillerName"]="Me#1";
+        var snapshot=LolEvents.Parse(JsonSerializer.Serialize(new{gameData=new{gameTime=8},activePlayer=new{riotId="Me#1"},
+            allPlayers=new[]{new{riotId="Me#1",riotIdGameName="Me",summonerName="Me",team="ORDER",championName="Jinx"},
+                new{riotId="Enemy#1",riotIdGameName="Twin",summonerName="One",team="CHAOS",championName="Эш"},
+                new{riotId="Enemy#2",riotIdGameName="Twin",summonerName="OtherEnemy",team="CHAOS",championName="Lux"},
+                new{riotId="Ally#1",riotIdGameName="Ally",summonerName="Ally",team="ORDER",championName="Braum"}},
+            events=new{Events=inputs}}));
+        Check(snapshot.Events.Select(e=>e.VictimChampion).SequenceEqual(new string?[]{"Эш","Lux",null,null,null,null}),"victim roster identity, team or assist attributed incorrectly");
+        Check(snapshot.Events[4].Kind==LolEventKind.Death && snapshot.Events[5].Kind==LolEventKind.Assist,"own environmental death / assist incorrectly classified");
+        var marker=Mark("1",20) with{VictimChampion="Эш",ShortWindow=true};
+        var reel=new MatchHighlights("match.mp4",0,[marker]);
+        var segments=reel.SelectedSegments();
+        Check(segments.SequenceEqual(Enumerable.Range(7,6)) && reel.Chapters(segments,12).Single()==new ClipEvent("Kill",6,20,"Эш"),"short death window or champion in compressed chapter");
+    }
     static void MatchWindows(){
         // Kills at 60 and 70 share footage, the later fight at 180 is separate.
         var reel=new MatchHighlights("test.mp4",0,[Mark("1",60),Mark("2",70),Mark("2",70),Mark("3",180)]);
@@ -81,5 +100,5 @@ static class Tests
             Check(tile>0 && columns*(tile+10)<=width+.01,"tile rows overflow at "+width);
         }
     }
-    public static void Main(){ParserAndTracker();MatchCards();MatchWindows();MetadataAndLayout();Console.WriteLine($"PASS: {count} LoL parser, identity, deduplication, settings, match windows, partial tails, compressed chapters, metadata and tile-layout assertions.");}
+    public static void Main(){ParserAndTracker();Victims();MatchCards();MatchWindows();MetadataAndLayout();Console.WriteLine($"PASS: {count} LoL parser, identity, deduplication, settings, match windows, partial tails, compressed chapters, metadata and tile-layout assertions.");}
 }

@@ -81,6 +81,12 @@ public partial class MainWindow
                     .OrderBy(e=>e.Seconds).ToArray();
                 badges.Children.Add(EventButton(file.FullName,tag,moments));
             }
+            if(markers.Events.Any(DeathMontage.IsDeath)){
+                var cut=new Button{Content="Auto-cut",Padding=new Thickness(7,3,7,3),Margin=new Thickness(0,3,5,2),
+                    FontSize=11,ToolTip="Make a montage of one enemy champion or your own deaths"};
+                cut.Click+=(_,e)=>{e.Handled=true;OpenLibraryClip(file.FullName,autoCut:true);};
+                badges.Children.Add(cut);
+            }
             words.Children.Add(badges);
         }
         if(tiles){
@@ -95,9 +101,9 @@ public partial class MainWindow
         }
         button.Click+=(_,_)=>OpenLibraryClip(file.FullName);return button;
     }
-    void OpenLibraryClip(string file,double? start=null){
+    void OpenLibraryClip(string file,double? start=null,bool autoCut=false){
         if(quitting || installingUpdate || updateHandedOff)return;
-        try{Editing.OpenClip(file,start);}
+        try{var editor=Editing.OpenClip(file,start);if(autoCut)editor.ShowAutoCut();}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Message("Could not open recording. "+ex.Message);LoadLibrary();}
     }
     Button EventButton(string file,LibraryLayout.EventTag tag,ClipEvent[] moments){

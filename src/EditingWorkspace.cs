@@ -3,8 +3,9 @@ namespace Moments;
 
 // One live draft, many independent source windows. No owner/modal relationship:
 // minimizing or closing a source must never hide or close the montage.
-internal sealed class EditingWorkspace
+internal sealed class EditingWorkspace(Settings? settings=null)
 {
+    public Settings Preferences {get;}=settings??Settings.Load();
     readonly Dictionary<Window,TaskCompletionSource> windows=[];
     AssemblyWindow? timeline;
     bool closing;

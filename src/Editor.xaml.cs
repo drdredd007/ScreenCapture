@@ -26,7 +26,7 @@ public partial class Editor : Window
     internal Editor(string path,EditingWorkspace? workspace=null,double start=0)
     {
         this.workspace=workspace??(Application.Current.MainWindow as MainWindow)?.Editing??new EditingWorkspace();
-        initialPosition=start;this.path=path;gameEvents=ClipEvents.Read(path)?.Events??[];InitializeComponent();
+        initialPosition=start;this.path=path;gameEvents=(ClipEvents.Read(path)?.Events??[]).Where(m=>m!=null).ToArray();InitializeComponent();
         Video.Failed+=err=>{if(!closing){Pause();Say("Preview: "+err);}};
         Style=(Style)FindResource(typeof(Window));
         var file=new FileInfo(path);
@@ -55,7 +55,7 @@ public partial class Editor : Window
         try{
             info=await Media.Probe(path,life.Token);b=info.Duration;Timeline.Maximum=b;
             FileMeta.Text=$"{info.Width} × {info.Height}   ·   {info.Fps:0.##} FPS\n{info.VideoCodec.ToUpperInvariant()}   ·   {Home.Time(b)}";
-            RefreshCuts();LoadGameEvents();
+            RefreshCuts();LoadGameEvents();LoadAutoCut();
             foreach(var t in info.Tracks){
                 var player=new MediaPlayer();
                 player.MediaOpened+=(_,_)=>{
@@ -78,7 +78,7 @@ public partial class Editor : Window
             }
             life.Token.ThrowIfCancellationRequested();ready=true;Seek(initialPosition);Say("Ready. Press Space to play, or A and B to set markers.");timer.Start();
         }catch(OperationCanceledException){}catch(Exception ex){Say(ex.Message);Home.Log(ex.ToString());}
-        finally{ExportButton.IsEnabled=info!=null && !closing;UpdateSendButtons();}
+        finally{ExportButton.IsEnabled=info!=null && !closing;UpdateSendButtons();RefreshAutoCut();}
     }
     async void CloseEditor(object? sender,CancelEventArgs e)
     {
@@ -159,14 +159,17 @@ public partial class Editor : Window
     async void ExportClick(object s,RoutedEventArgs e)
     {
         if(exporting!=null){exporting.Cancel();return;}if(info==null || loading?.IsCompleted!=true)return;
-        exporting=CancellationTokenSource.CreateLinkedTokenSource(life.Token);ExportButton.Content="Cancel export";Pause();
-        work=DoExport(exporting.Token);try{await work;}finally{exporting.Dispose();exporting=null;ExportButton.Content="Export";}
+        await RunExport(OutputName.Text,new[]{"mp4","mkv","webm"}[FormatBox.SelectedIndex],Media.Kept(info.Duration,cuts));
     }
-    async Task DoExport(CancellationToken token)
+    async Task RunExport(string title,string ext,IReadOnlyList<Interval> ranges){
+        exporting=CancellationTokenSource.CreateLinkedTokenSource(life.Token);ExportButton.Content="Cancel export";Pause();RefreshAutoCut();
+        work=DoExport(title,ext,ranges,exporting.Token);
+        try{await work;}finally{exporting.Dispose();exporting=null;ExportButton.Content="Export";RefreshAutoCut();}
+    }
+    async Task DoExport(string title,string ext,IReadOnlyList<Interval> ranges,CancellationToken token)
     {
         try{
-            var ext=new[]{"mp4","mkv","webm"}[FormatBox.SelectedIndex];
-            var file=await Media.Export(path,OutputName.Text,ext,Media.Kept(info!.Duration,cuts),stems.Where(kv=>kv.Value.Box.IsChecked==true).Select(kv=>kv.Key).ToArray(),(i,count)=>Say($"Exporting · segment {i+1} of {count}…"),token);
+            var file=await Media.Export(path,title,ext,ranges,stems.Where(kv=>kv.Value.Box.IsChecked==true).Select(kv=>kv.Key).ToArray(),(i,count)=>Say($"Exporting · segment {i+1} of {count}…"),token);
             Say("Saved to library · "+Path.GetFileName(file));
             workspace.NotifyLibraryChanged();
         }catch(OperationCanceledException){Say("Export canceled.");}catch(Exception ex){Home.Log(ex.ToString());Say(ex.Message);}
