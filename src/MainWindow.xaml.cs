@@ -67,6 +67,7 @@ public partial class MainWindow : Window
     async void OnClosing(object? s,CancelEventArgs e)
     {
         if(closed)return;e.Cancel=true;if(quitting)return;quitting=true;timer.Stop();lolTimer.Stop();lolLife.Cancel();await StopUpdates();Message("Finishing recording…");
+        if(deleteWork is { } deletion){try{await deletion;}catch(Exception ex){Home.Log("Library deletion: "+ex.Message);}}
         await Editing.CloseAll();
         await gate.WaitAsync();try{if(capture!=null)await StopCapture();}catch(Exception ex){Home.Log(ex.ToString());}
         finally{StopListening();Native.UnregisterHotKey(hwnd,hotkeyId);waiter?.Unregister(null);showEvent.Dispose();lolClient.Dispose();tray.Visible=false;tray.Dispose();closed=true;gate.Release();_=Dispatcher.BeginInvoke(()=>System.Windows.Application.Current.Shutdown());}

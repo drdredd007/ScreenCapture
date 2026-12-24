@@ -1,0 +1,13 @@
+<Window x:Class="Moments.DeleteRecordingsDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Delete recordings" Width="560" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Background="{StaticResource Back}">
+ <StackPanel Margin="20">
+  <TextBlock x:Name="Question" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+  <TextBlock x:Name="Details" Style="{StaticResource Sub}" Margin="0,6,0,10"/>
+  <ListBox x:Name="FileList" MinHeight="44" MaxHeight="180" Padding="4" Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" BorderBrush="{StaticResource Line}" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+  <TextBlock Text="Videos, event markers and cached thumbnails will be permanently deleted. Projects using these recordings will lose their source footage." Style="{StaticResource Sub}" Margin="0,12,0,16"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button x:Name="CancelDelete" IsDefault="True" IsCancel="True" Content="Cancel"/>
+   <Button x:Name="ConfirmDelete" Click="Confirm" Content="Delete permanently" Foreground="#FFE2E2" Background="#652F38" Margin="0"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

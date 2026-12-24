@@ -107,6 +107,48 @@ internal static class FeatureUiChecks
         Click(window,"BatchClear");Click(window,"ListViewButton");
     }
 
+    static async Task CheckDelete(MainWindow window,string source){
+        // Use only the two disposable copies created by this UI fixture.
+        string a=Directory.GetFiles(Home.Videos,"sample 07*.mp4").Single(), b=Directory.GetFiles(Home.Videos,"sample 08*.mp4").Single();
+        foreach(string file in new[]{a,b})new ClipEvents("League of Legends",[new("Death",1,1)]).Save(file);
+        await Media.Thumbnail(new FileInfo(a));await Media.Thumbnail(new FileInfo(b));
+        string thumbA=Media.ThumbnailPath(new FileInfo(a)),thumbB=Media.ThumbnailPath(new FileInfo(b));
+        Click(window,"CaptureNav");Click(window,"LibraryNav");await Layout(window);
+        window.SelectRecording(a,ModifierKeys.None);window.SelectRecording(b,ModifierKeys.Control);
+        var search=Find<TextBox>(window,"Search");search.Text="sample 07";await Layout(window);
+
+        async Task Confirm(bool yes,bool viaKey,int count,int hidden){
+            bool matches=false;
+            var answer=window.Dispatcher.InvokeAsync(()=>{
+                var dialog=Application.Current.Windows.OfType<DeleteRecordingsDialog>().Single();
+                try{
+                    matches=Find<ListBox>(dialog,"FileList").Items.Count==count && Find<Button>(dialog,"CancelDelete").IsDefault &&
+                        (hidden==0 || Find<TextBlock>(dialog,"Details").Text.Contains($"{hidden} hidden"));
+                    if(yes)Click(dialog,"ConfirmDelete");
+                }finally{if(dialog.IsVisible)dialog.Close();}
+            },DispatcherPriority.Background);
+            if(viaKey){
+                var card=Cards(window).Single();card.Focus();
+                card.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(window)!,Environment.TickCount,Key.Delete){RoutedEvent=Keyboard.PreviewKeyDownEvent});
+            }else Click(window,"DeleteRecordings");
+            await answer.Task;Require(matches,"wrong selection, hidden count or default in delete confirmation");
+            for(int i=0;i<200 && !Find<WrapPanel>(window,"BatchOptions").IsEnabled;i++)await Task.Delay(30);
+        }
+
+        await Confirm(false,true,2,1);
+        Require(File.Exists(a) && File.Exists(b) && File.Exists(thumbA) && File.Exists(a+".events.json"),"canceling deletion changed files");
+        using(var locked=new FileStream(b,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            await Confirm(true,false,2,1);
+            Require(!File.Exists(a) && !File.Exists(thumbA) && !File.Exists(a+".events.json"),"confirmed recording, cache or markers survived");
+            Require(File.Exists(b) && File.Exists(thumbB) && File.Exists(b+".events.json"),"failed deletion removed the locked recording or its data");
+        }
+        search.Text="sample 08";await Layout(window);
+        Require(Cards(window).Count()==1 && AutomationProperties.GetItemStatus(Cards(window).Single())=="Selected","failed recording was not kept selected for retry");
+        await Confirm(true,false,1,0);
+        Require(!File.Exists(b) && !File.Exists(thumbB) && !File.Exists(b+".events.json") && !Cards(window).Any() &&
+            File.Exists(source) && File.Exists(source+".events.json"),"retry failed or unselected recording modified");
+    }
+
     public static async Task Run(Action<string> note,string reportDirectory){
         new Settings{Auto=false,LibraryTiles=false}.Save();
         string source=Path.Combine(Home.Videos,"LoL · Match highlights.mp4");
@@ -185,6 +227,7 @@ internal static class FeatureUiChecks
         File.Delete(output);
         preview.Close();for(int i=0;i<100 && preview.IsVisible;i++)await Task.Delay(50);
         await CheckBatchCut(window,source,incomplete,reportDirectory);
+        await CheckDelete(window,source);
         Find<TextBox>(window,"Search").Text="does-not-exist";await Layout(window);Require(Cards(window).Count()==0,"empty search");
         window.Width=1090;window.Height=750;Click(window,"SettingsNav");await Layout(window);
         var options=Find<WrapPanel>(window,"LolEventOptions").Children.OfType<CheckBox>().ToArray();

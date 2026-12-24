@@ -12,6 +12,7 @@ internal sealed class EditingWorkspace(Settings? settings=null)
     public bool HasWindows=>windows.Count!=0;
     public event Action? LibraryChanged;
     public event Action? WindowsChanged;
+    public void RefreshTimelineLibrary(){if(timeline is {IsClosing:false})timeline.ReloadBin();}
     public void NotifyLibraryChanged()=>LibraryChanged?.Invoke();
     T Track<T>(T window) where T:Window {
         var closed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);windows.Add(window,closed);

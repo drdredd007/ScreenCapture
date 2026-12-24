@@ -46,7 +46,7 @@
  <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Downloads, verifies and installs the update, then restarts Moments. Your settings and recordings are kept. Stop recording, turn off the replay buffer and close the editor before updating."/>
  </StackPanel></Border>
  </StackPanel></Grid></ScrollViewer>
- <DockPanel x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed">
+ <DockPanel PreviewKeyDown="LibraryKeyDown" x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed">
   <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel Margin="0,0,12,0"><TextBlock Text="Search" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
@@ -67,6 +67,7 @@
      <StackPanel Margin="0,0,12,5"><TextBlock Text="After (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchAfter" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds after"/></StackPanel>
      <Button x:Name="BatchClear" Click="ClearLibrarySelection" Content="Clear selection" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
      <Button x:Name="BatchVisible" Click="SelectVisibleRecordings" Content="Select visible" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
+     <Button x:Name="DeleteRecordings" Click="DeleteSelectedRecordings" Content="Delete…" Foreground="#F6B4B4" VerticalAlignment="Bottom" Margin="0,0,8,5" ToolTip="Permanently delete the selected recordings (Delete)"/>
      <Button x:Name="BatchSend" Click="SendBatchClick" Content="Add to timeline" Style="{StaticResource Accent}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
     </WrapPanel>
     <TextBlock x:Name="BatchSummary" Style="{StaticResource Sub}" Margin="0,3,0,0" TextWrapping="Wrap"/>

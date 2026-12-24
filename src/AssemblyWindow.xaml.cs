@@ -92,7 +92,7 @@ public partial class AssemblyWindow : Window
     void AddAudioLane(object s,RoutedEventArgs e)=>Commit(edit with{AudioLanes=edit.AudioLanes+1},"Audio track added.");
     void UnlinkClick(object s,RoutedEventArgs e){if(selected.HasValue)Commit(edit.Unlink(selected.Value),"Clips unlinked. You can now edit them independently.");}
     void DeleteClick(object s,RoutedEventArgs e){if(selected.HasValue)Commit(edit.Edit(selected.Value,ClipEdit.Delete),"Clip removed from the timeline.");}
-    void ReloadBin(){
+    internal void ReloadBin(){
         libraryWork=FillBin(++libraryVersion);
     }
     async Task FillBin(int version)

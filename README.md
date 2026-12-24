@@ -64,6 +64,8 @@
 
 Портреты чемпионов Riot Games из [Data Dragon 16.23.1](https://developer.riotgames.com/docs/lol#data-dragon) входят в сборку. Для нового чемпиона, портрета которого ещё нет в комплекте, доступны имя и фильтрация. Moments is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends. League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc.
 
+Чтобы удалить выделенные видео с диска, нажмите **Delete…** на панели выделения или клавишу **Delete**, когда фокус на карточке. Окно подтверждения показывает список всех затронутых файлов, в том числе скрытых текущим фильтром. **Delete permanently** удаляет видео, сопутствующие файлы событий и кэшированные миниатюры, минуя корзину. Проекты, ссылающиеся на удалённые исходники, теряют доступ к этим кадрам. Если Windows блокирует файл, он остаётся выделенным для повторной попытки.
+
 ### Звук приложений и микрофона
 
 В **Settings → Audio Tracks** включите **System audio** и **Separate app tracks**. Разделение включено по умолчанию. В запись или повтор попадёт отдельная стереодорожка каждого приложения, которое воспроизводило звук в сохранённом отрезке. Приложения можно открывать и закрывать во время записи. Микрофон включается отдельно.
