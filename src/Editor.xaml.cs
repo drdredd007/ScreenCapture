@@ -78,7 +78,7 @@ public partial class Editor : Window
             }
             life.Token.ThrowIfCancellationRequested();ready=true;Seek(initialPosition);Say("Ready. Press Space to play, or A and B to set markers.");timer.Start();
         }catch(OperationCanceledException){}catch(Exception ex){Say(ex.Message);Home.Log(ex.ToString());}
-        finally{ExportButton.IsEnabled=info!=null && !closing;UpdateSendButtons();RefreshAutoCut();}
+        finally{ExportButton.IsEnabled=info!=null && !closing;UpdateSendButtons();}
     }
     async void CloseEditor(object? sender,CancelEventArgs e)
     {
@@ -88,20 +88,26 @@ public partial class Editor : Window
         finally{foreach(var p in stems.Values)p.Player.Close();Home.Clear(folder);life.Dispose();canClose=true;_=Dispatcher.BeginInvoke(Close);}
     }
     void PlayClick(object s,RoutedEventArgs e)=>TogglePlay();
-    void UpdateSendButtons(){SourceToTimelineButton.IsEnabled=SelectionToTimelineButton.IsEnabled=ready && !closing && !sending;}
+    void UpdateSendButtons(){
+        SourceToTimelineButton.IsEnabled=SelectionToTimelineButton.IsEnabled=ready && !closing && !sending;
+        RefreshAutoCut();
+    }
     async void AssemblyClick(object s,RoutedEventArgs e)=>await SendToTimeline(false);
     async void SelectionClick(object s,RoutedEventArgs e)=>await SendToTimeline(true);
     internal async Task SendToTimeline(bool selection){
         if(!ready || info==null || closing || sending)return;
-        Interval[]? ranges=null;int[]? streams=null;
+        Interval[]? ranges=null;
         if(selection){
             double lo=Math.Min(a,b),hi=Math.Max(a,b);
             ranges=Media.Kept(info.Duration,cuts).Select(r=>new Interval(Math.Max(lo,r.Start),Math.Min(hi,r.End))).Where(r=>r.End>r.Start).ToArray();
             if(ranges.Length==0){Say("Select a kept range between A and B.");return;}
-            streams=stems.Where(kv=>kv.Value.Box.IsChecked==true).Select(kv=>kv.Key.Index).ToArray();
         }
+        await AppendToTimeline(ranges,selection?"Selected range added to the current montage.":"Source added to the current montage.");
+    }
+    async Task AppendToTimeline(Interval[]? ranges,string message){
+        int[]? streams=ranges==null?null:stems.Where(kv=>kv.Value.Box.IsChecked==true).Select(kv=>kv.Key.Index).ToArray();
         sending=true;UpdateSendButtons();Pause();
-        try{await workspace.Append(path,ranges,streams);if(!closing)Say(selection?"Selected range added to the current montage.":"Source added to the current montage.");}
+        try{await workspace.Append(path,ranges,streams);if(!closing)Say(message);}
         catch(OperationCanceledException){if(!closing)Say("The video editor was closed; the selection was not added.");}
         catch(Exception ex){if(!closing)Say(ex.Message);Home.Log("Send to montage: "+ex);}
         finally{sending=false;if(!closing)UpdateSendButtons();}

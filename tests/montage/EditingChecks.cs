@@ -36,6 +36,8 @@ internal static class EditingChecks
             "-map","0:v","-map","1:a","-map","2:a","-metadata:s:a:0","title=System","-metadata:s:a:1","title=Microphone","-t","3","-c:v","libx264","-preset","ultrafast","-c:a","aac",a]);
         await Proc.Run("ffmpeg",["-v","error","-y","-f","lavfi","-i","color=blue:size=320x180:rate=30","-f","lavfi","-i","sine=frequency=660:sample_rate=48000",
             "-map","0:v","-map","1:a","-metadata:s:a:0","title=System","-t","2","-c:v","libx264","-preset","ultrafast","-c:a","aac",b]);
+        new ClipEvents("League of Legends",[new("My kills",1,101,"Brand"),new("My kills",1.25,102,"Brand"),
+            new("My kills",.25,100,"Lux"),new("My deaths",2,103),new("My deaths",2.5,104)]).Save(a);
         var ai=await Media.Probe(a);var bi=await Media.Probe(b);
         var initial=new Sequence{Title="Existing montage"}.Add(b,bi,1,0);initial.Save(draft);
         var native=new Sequence().Add(a,ai,1,0,new Interval(.5,1));
@@ -45,6 +47,7 @@ internal static class EditingChecks
         var main=new MainWindow(new UpdateService(new HttpClient(new FakeReleases{Tag="v9.0.0"})));Application.Current.MainWindow=main;main.Show();
         var workspace=main.Editing;var first=workspace.OpenClip(a);var second=workspace.OpenClip(b);
         await Wait(()=>El<Button>(first,"SelectionToTimelineButton").IsEnabled && El<Button>(second,"SourceToTimelineButton").IsEnabled);
+        await CheckAutoCut(first,initial,ai,a,draft);
         var timeline=workspace.OpenTimeline();Check(await timeline.Ready,"montage load failed");
         Check(ReferenceEquals(timeline,workspace.OpenTimeline()),"two montage windows would overwrite the same draft");
         Check(first.Owner==null && second.Owner==null && timeline.Owner==null && Enabled(main)&&Enabled(first)&&Enabled(second)&&Enabled(timeline),"editing windows are modal or owned");
@@ -103,10 +106,41 @@ internal static class EditingChecks
         reopened.Width=940;reopened.Height=660;reopened.Activate();await Task.Delay(200);Shot(reopened,Path.Combine(reports,"named-montage-project.png"));
         await workspace.CloseAll();Check(!workspace.HasWindows&&!second.IsVisible&&!reopened.IsVisible,"independent windows did not finish asynchronous cleanup");
         Check(El<Button>(main,"DownloadUpdateButton").IsEnabled,"update stayed blocked after editor cleanup");
+        note("Auto-cut timeline: opened and reused the montage, appended separate overlapping kills and limited own deaths with selected audio and batch undo.");
         note("Independent windows: main, two clip previews and shared montage remain enabled; minimize/close isolation, single live draft and update/shutdown guards passed.");
         note("Range sends: reversed A/B, kept cuts, selected audio, mixed FPS, source offsets, append-only edits, one-step undo/redo, queued sends, concurrent rename, empty range, close race and draft reopen passed.");
         note("Selected-range MP4: decoded source colors, duration and enabled/disabled audio frequencies verified.");
         note("Projects: named save-as, autosave, retained old draft, new/open isolation, fresh undo history, last-project restore, malformed-file recovery and pending-send project-switch race passed.");
+    }
+    static async Task CheckAutoCut(Editor preview,Sequence initial,ClipInfo media,string source,string draft){
+        var target=El<ComboBox>(preview,"AutoCutTarget");
+        target.SelectedItem=target.Items.Cast<DeathMontage>().Single(t=>t.Victim=="Brand");
+        El<TextBox>(preview,"AutoCutBefore").Text="0.5";El<TextBox>(preview,"AutoCutAfter").Text="0.5";
+        var audio=El<StackPanel>(preview,"AudioPanel").Children.OfType<Grid>().SelectMany(g=>g.Children.OfType<CheckBox>()).ToArray();
+        audio[1].IsChecked=false;
+        Check(!Application.Current.Windows.OfType<AssemblyWindow>().Any(),"expected a closed montage before first auto-cut send");
+        Click(preview,"AutoCutToTimeline");
+        await Wait(()=>El<Button>(preview,"AutoCutToTimeline").IsEnabled);
+        var timeline=Application.Current.Windows.OfType<AssemblyWindow>().Single();
+        var kills=Sequence.Load(draft);
+        Check(kills.Clips.Take(initial.Clips.Length).SequenceEqual(initial.Clips),"auto-cut replaced existing clips");
+        var added=kills.Clips.Skip(initial.Clips.Length).ToArray();
+        var video=added.Where(c=>c.Lane>0).ToArray();
+        Check(video.Length==2 && video.All(c=>c.File==source && c.Length==30) &&
+            video[0].In==15 && video[1].In==23 && video[0].Start==initial.End && video[1].Start==video[0].End,
+            "overlapping kills should be independent source clips appended in event order");
+        Check(added.Length==4 && video[0].Link!=video[1].Link && video.All(v=>added.Any(c=>c.Lane<0 && c.Stream==media.Tracks[0].Index &&
+            c.Link==v.Link && c.Start==v.Start && c.In==v.In && c.Length==v.Length)),"auto-cut lost audio selection or episode links");
+
+        target.SelectedItem=target.Items.Cast<DeathMontage>().Single(t=>t.Victim==null);
+        El<ComboBox>(preview,"AutoCutCount").SelectedIndex=1;
+        El<TextBox>(preview,"AutoCutBefore").Text="0.25";El<TextBox>(preview,"AutoCutAfter").Text="0.75";
+        Click(preview,"AutoCutToTimeline");await Wait(()=>El<Button>(preview,"AutoCutToTimeline").IsEnabled);
+        Check(Application.Current.Windows.OfType<AssemblyWindow>().Single()==timeline,"second auto-cut send opened a new timeline");
+        var deaths=Sequence.Load(draft).Clips.Skip(kills.Clips.Length).ToArray();
+        Check(deaths.Length==2 && deaths.All(c=>c.Start==kills.End && c.In==53 && c.Length==30),"own-death selection ignored duration or first-N limit");
+        Click(timeline,"UndoButton");Check(Sequence.Load(draft).Clips.SequenceEqual(kills.Clips),"undo of second send changed first batch");
+        Click(timeline,"UndoButton");Check(Sequence.Load(draft).Clips.SequenceEqual(initial.Clips),"auto-cut batch needed more than one undo");
     }
     static async Task CheckExport(Sequence edit,string reports){
         string output=await SequenceRender.Export(edit,"mp4",(_,_)=>{},CancellationToken.None);var info=await Media.Probe(output);

@@ -106,7 +106,7 @@ internal static class FeatureUiChecks
         Require(Find<TextBlock>(preview,"AutoCutSummary").Text.Contains("2 clips · 2 s"),"default death window is not one second");
         targets.SelectedIndex=1;Find<ComboBox>(preview,"AutoCutCount").SelectedIndex=1;
         var before=Find<TextBox>(preview,"AutoCutBefore");before.Text="6";
-        Require(!Find<Button>(preview,"AutoCutExport").IsEnabled,"invalid duration enabled export");
+        Require(!Find<Button>(preview,"AutoCutExport").IsEnabled && !Find<Button>(preview,"AutoCutToTimeline").IsEnabled,"invalid duration enabled an auto-cut action");
         before.Text="0,4";Find<TextBox>(preview,"AutoCutAfter").Text="0.6";
         Require(Find<TextBlock>(preview,"AutoCutSummary").Text.Contains("1 clip · 1 s"),"duration preview or episode limit");
         Find<StackPanel>(preview,"AutoCutSection").BringIntoView();await Layout(preview);

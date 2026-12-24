@@ -50,19 +50,24 @@ public partial class Editor
     }
 
     void RefreshAutoCut(){
-        if(AutoCutExport==null)return;
+        if(AutoCutToTimeline==null)return;
         var ranges=AutoCutPlan(out _,out _,out string summary);
         AutoCutSummary.Text=summary;
-        AutoCutExport.IsEnabled=ready && !closing && exporting==null && ranges.Length>0;
+        AutoCutToTimeline.IsEnabled=AutoCutExport.IsEnabled=ready && !closing && !sending && exporting==null && ranges.Length>0;
     }
 
-    async void AutoCutExportClick(object sender,RoutedEventArgs e){
-        if(!ready || closing || exporting!=null || AutoCutTarget.SelectedItem is not DeathMontage target)return;
+    async void AutoCutActionClick(object sender,RoutedEventArgs e){
+        if(!ready || closing || sending || exporting!=null || AutoCutTarget.SelectedItem is not DeathMontage target)return;
         var ranges=AutoCutPlan(out double before,out double after,out _);
         if(ranges.Length==0)return;
         var prefs=workspace.Preferences;
         prefs.LolAutoSave.CutBefore=before;prefs.LolAutoSave.CutAfter=after;
         try{prefs.Save();}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Home.Log("Auto-cut preferences: "+ex.Message);}
-        await RunExport(target.Name+" · death montage","mp4",ranges);
+        if(sender==AutoCutToTimeline){
+            string message=ranges.Length==1?"1 clip added to the timeline.":$"{ranges.Length} clips added to the timeline.";
+            await AppendToTimeline(ranges,message);
+        }else{
+            await RunExport(target.Name+" · death montage","mp4",ranges);
+        }
     }
 }

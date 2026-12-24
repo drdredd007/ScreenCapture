@@ -183,13 +183,16 @@ public partial class AssemblyWindow : Window
             var selectedRanges=ranges??[new Interval(0,media.Duration)];
             if(selectedRanges.Length==0)throw new ArgumentException("The selected range contains no kept frames.");
             // Read the current sequence after awaiting, not a stale snapshot.
-            // A batch from A–B (possibly separated by cuts) is one undo step.
+            // Commit the entire batch as one undo step.
             var next=edit;TimelineClip? first=null;
             foreach(var range in selectedRanges){int count=next.Clips.Length;next=next.Add(file,media,1,next.End,range);first??=next.Clips[count];}
             if(!file.StartsWith(Home.Videos+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) && !next.Imports.Contains(file,StringComparer.OrdinalIgnoreCase))
                 next=next with{Imports=[..next.Imports,file]};
             CancelDrag();
-            if(!Commit(next,ranges==null?"Source appended to the montage.":"Selected range appended to the montage. Ctrl+Z to undo."))
+            string message=ranges==null?"Source appended to the montage.":
+                selectedRanges.Length==1?"Selected range appended to the montage. Ctrl+Z to undo.":
+                $"{selectedRanges.Length} clips appended to the montage. Ctrl+Z to undo.";
+            if(!Commit(next,message))
                 throw new IOException("Could not save the montage draft. The selection was not added.");
             selected=first!.Id;lane=1;DrawTimeline();
         }finally{addGate.Release();}
