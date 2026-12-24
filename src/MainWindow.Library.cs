@@ -75,7 +75,7 @@ public partial class MainWindow
             TextWrapping=tiles?TextWrapping.Wrap:TextWrapping.NoWrap,MaxHeight=tiles?42:24});
         words.Children.Add(new TextBlock{Text=$"{file.CreationTime:HH:mm}   ·   {file.Extension[1..].ToUpperInvariant()}   ·   {file.Length/1048576d:0.#} MB",Style=(Style)FindResource("Sub"),FontSize=12});
         var tags=LibraryLayout.EventTags(markers);
-        if(tags.Length>0 && !batchMode){
+        if(tags.Length>0){
             var badges=new WrapPanel{Tag="EventTags",Margin=new Thickness(0,5,0,0),ToolTip=markers!.Game+" · saved events"};
             foreach(var tag in tags){
                 var moments=markers.Events.Where(e=>e!=null && !string.IsNullOrWhiteSpace(e.Label) &&
@@ -99,10 +99,11 @@ public partial class MainWindow
             var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(105)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
             preview.Width=96;preview.Height=54;preview.HorizontalAlignment=HorizontalAlignment.Left;grid.Children.Add(preview);
             Grid.SetColumn(words,1);grid.Children.Add(words);
-            var edit=new TextBlock{Text="Edit  ›",Margin=new Thickness(10,0,5,0)};Grid.SetColumn(edit,2);grid.Children.Add(edit);button.Content=grid;
+            var edit=new Button{Content="Edit  ›",Padding=new Thickness(6,3,6,3),Margin=new Thickness(6,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+            edit.Click+=(_,e)=>{e.Handled=true;OpenLibraryClip(file.FullName);};
+            Grid.SetColumn(edit,2);grid.Children.Add(edit);button.Content=grid;
         }
-        if(batchMode)BindBatchCard(entry,button,words);
-        else button.Click+=(_,_)=>OpenLibraryClip(file.FullName);
+        BindLibraryCard(entry,button);
         return button;
     }
     void OpenLibraryClip(string file,double? start=null,bool autoCut=false){
@@ -163,12 +164,13 @@ public partial class MainWindow
     async void RenderLibrary(){
         int generation=++libraryGeneration;
         ClipList.Children.Clear();
-        visibleBatchBoxes.Clear();
+        visibleCards.Clear();
         string query=Search.Text.Trim();
         string? champion=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
         var files=libraryEntries.Where(e=>(string.IsNullOrEmpty(champion) || string.Equals(e.ChampionKey,champion,StringComparison.OrdinalIgnoreCase)) &&
             e.Contains(query)).ToArray();
-        LibraryCount.Text=files.Length>0?$"Recordings: {files.Length}   ·   Newest first":
+        visibleLibrary=files;
+        LibraryCount.Text=files.Length>0?$"Recordings: {files.Length}   ·   Ctrl / Shift to select":
             libraryEntries.Length==0?"No recordings yet. Your recordings and exports will appear here.":"No matches";
         var thumbnails=new List<(Image,FileInfo)>();
         foreach(var group in files.GroupBy(e=>e.File.CreationTime.Date)){

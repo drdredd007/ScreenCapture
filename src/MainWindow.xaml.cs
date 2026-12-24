@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     {
         Editing=new(cfg);
         updateService=updates;updateInstaller=installer??new UpdateInstaller();restartForUpdate=restart??Close;InitializeComponent();InitializeUpdates();
+        BatchBefore.Text=Home.N(cfg.LolAutoSave.CutBefore);BatchAfter.Text=Home.N(cfg.LolAutoSave.CutAfter);
         Editing.LibraryChanged+=()=>{if(!quitting && page==1)LoadLibrary();};
         Editing.WindowsChanged+=()=>{if(!quitting)UpdateButtons(updateCancel!=null);};
         Style=(Style)FindResource(typeof(Window));

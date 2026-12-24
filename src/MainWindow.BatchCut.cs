@@ -1,50 +1,70 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Automation;
 
 namespace Moments;
 
 public partial class MainWindow
 {
     readonly HashSet<string> batchSelection=new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string,(Button Card,CheckBox Check)> visibleBatchBoxes=new(StringComparer.OrdinalIgnoreCase);
-    bool batchMode,batchSending;
+    readonly Dictionary<string,Button> visibleCards=new(StringComparer.OrdinalIgnoreCase);
+    LibraryEntry[] visibleLibrary=[];
+    string? selectionAnchor;
+    bool batchSending;
 
-    void ToggleBatchMode(object sender,RoutedEventArgs e){
+    void ClearLibrarySelection(object sender,RoutedEventArgs e){
         if(batchSending)return;
-        batchMode=!batchMode;
+        selectionAnchor=null;
         batchSelection.Clear();
-        BatchPanel.Visibility=batchMode?Visibility.Visible:Visibility.Collapsed;
-        BatchModeButton.Content=batchMode?"Exit selection":"Batch auto-cut";
-        if(batchMode){
-            BatchBefore.Text=Home.N(cfg.LolAutoSave.CutBefore);
-            BatchAfter.Text=Home.N(cfg.LolAutoSave.CutAfter);
-        }
-        RenderLibrary();
+        UpdateBatchControls();
     }
 
-    void BindBatchCard(LibraryEntry entry,Button card,StackPanel words){
-        int kills=entry.KillTimes.Length,deaths=entry.DeathTimes.Length;
-        if(kills+deaths==0){
-            card.IsEnabled=false;
-            card.ToolTip="No kill or death markers in this recording.";
-            return;
-        }
+    void BindLibraryCard(LibraryEntry entry,Button card){
         string path=entry.File.FullName;
-        var check=new CheckBox{Content=$"Kills {kills}   ·   Deaths {deaths}",IsHitTestVisible=false,
-            Focusable=false,Margin=new Thickness(0,6,0,0)};
-        words.Children.Add(check);
-        visibleBatchBoxes[path]=(card,check);
-        card.Click+=(_,_)=>{
-            if(batchSending)return;
-            if(!batchSelection.Add(path))batchSelection.Remove(path);
-            UpdateBatchControls();
+        visibleCards[path]=card;
+        card.Click+=(_,e)=>{if(e.Source==card)SelectRecording(path,Keyboard.Modifiers);};
+        card.MouseDoubleClick+=(_,e)=>{
+            if(e.ChangedButton!=MouseButton.Left || Keyboard.Modifiers!=ModifierKeys.None)return;
+            // Keep chapter and auto-cut buttons responsible for their own gestures.
+            var element=e.OriginalSource as DependencyObject;
+            while(element is Visual && element is not Button)element=VisualTreeHelper.GetParent(element);
+            if(element!=card)return;
+            e.Handled=true;OpenLibraryClip(path);
         };
+        card.PreviewKeyDown+=(_,e)=>{
+            if(e.OriginalSource!=card)return;
+            if(e.Key==Key.Enter){e.Handled=true;OpenLibraryClip(path);}
+            else if(e.Key==Key.Escape){e.Handled=true;ClearLibrarySelection(card,e);}
+            else if(e.Key==Key.A && Keyboard.Modifiers==ModifierKeys.Control){
+                e.Handled=true;
+                if(!batchSending){batchSelection.UnionWith(visibleCards.Keys);UpdateBatchControls();}
+            }
+        };
+
+    }
+
+    internal void SelectRecording(string path,ModifierKeys modifiers){
+        if(batchSending || !visibleCards.ContainsKey(path))return;
+        bool toggle=modifiers.HasFlag(ModifierKeys.Control);
+        if(modifiers.HasFlag(ModifierKeys.Shift)){
+            int first=Array.FindIndex(visibleLibrary,e=>string.Equals(e.File.FullName,selectionAnchor,StringComparison.OrdinalIgnoreCase));
+            int last=Array.FindIndex(visibleLibrary,e=>string.Equals(e.File.FullName,path,StringComparison.OrdinalIgnoreCase));
+            if(first<0){first=last;selectionAnchor=path;}
+            if(!toggle)batchSelection.Clear();
+            for(int i=Math.Min(first,last);i<=Math.Max(first,last);i++)batchSelection.Add(visibleLibrary[i].File.FullName);
+        }else{
+            selectionAnchor=path;
+            if(!toggle)batchSelection.Clear();
+            if(!batchSelection.Add(path))batchSelection.Remove(path);
+        }
+        UpdateBatchControls();
     }
 
     void SelectVisibleRecordings(object sender,RoutedEventArgs e){
         if(batchSending)return;
-        var paths=visibleBatchBoxes.Keys;
+        var paths=visibleCards.Keys;
         if(paths.All(batchSelection.Contains))batchSelection.ExceptWith(paths);
         else batchSelection.UnionWith(paths);
         UpdateBatchControls();
@@ -61,17 +81,23 @@ public partial class MainWindow
     double[] BatchTimes(LibraryEntry entry)=>BatchEvent.SelectedIndex==1?entry.DeathTimes:entry.KillTimes;
 
     void UpdateBatchControls(){
-        if(!batchMode || BatchSummary==null)return;
-        foreach(var (path,controls) in visibleBatchBoxes){
+        if(BatchSummary==null)return;
+        var normal=(Brush)FindResource("Panel");
+        var selectedSurface=(Brush)FindResource("SelectedSurface");
+        var border=(Brush)FindResource("Line");
+        var accent=(Brush)FindResource("Mint");
+        foreach(var (path,card) in visibleCards){
             bool selected=batchSelection.Contains(path);
-            controls.Check.IsChecked=selected;
-            controls.Card.Background=(Brush)FindResource(selected?"SelectedSurface":"Panel");
+            card.Background=selected?selectedSurface:normal;
+            card.BorderBrush=selected?accent:border;
+            AutomationProperties.SetItemStatus(card,selected?"Selected":"");
         }
+        BatchPanel.Visibility=batchSelection.Count==0?Visibility.Collapsed:Visibility.Visible;
         int count=libraryEntries.Where(entry=>batchSelection.Contains(entry.File.FullName)).Sum(entry=>BatchTimes(entry).Length);
         bool valid=BatchTiming(out _,out _);
-        BatchOptions.IsEnabled=BatchModeButton.IsEnabled=!batchSending;
-        BatchVisible.IsEnabled=visibleBatchBoxes.Count>0;
-        BatchVisible.Content=visibleBatchBoxes.Count>0 && visibleBatchBoxes.Keys.All(batchSelection.Contains)?"Deselect visible":"Select visible";
+        BatchOptions.IsEnabled=!batchSending;
+        BatchVisible.IsEnabled=visibleCards.Count>0;
+        BatchVisible.Content=visibleCards.Count>0 && visibleCards.Keys.All(batchSelection.Contains)?"Deselect visible":"Select visible";
         BatchSend.IsEnabled=!batchSending && count>0 && valid;
         if(batchSending)BatchSummary.Text="Adding episodes to the timeline…";
         else if(!valid)BatchSummary.Text=$"Use 0–{MatchHighlights.AutoCutMargin} seconds on each side and a positive total.";
@@ -80,7 +106,7 @@ public partial class MainWindow
     }
 
     async void SendBatchClick(object sender,RoutedEventArgs e){
-        if(!batchMode || batchSending || quitting || installingUpdate || updateHandedOff || !BatchTiming(out double before,out double after))return;
+        if(batchSending || quitting || installingUpdate || updateHandedOff || !BatchTiming(out double before,out double after))return;
         var sources=new List<TimelineSource>();
         foreach(var entry in libraryEntries.Where(e=>batchSelection.Contains(e.File.FullName))
             .OrderBy(e=>e.File.CreationTimeUtc).ThenBy(e=>e.File.FullName,StringComparer.OrdinalIgnoreCase)){

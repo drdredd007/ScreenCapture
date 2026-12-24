@@ -55,8 +55,8 @@
     <ComboBox x:Name="ChampionFilter" AutomationProperties.Name="My champion" SelectionChanged="ChampionChanged"/></StackPanel>
    <Button Grid.Column="2" Content="Open recordings folder ↗" Click="OpenFolder" VerticalAlignment="Bottom" Margin="0" MinHeight="36"/>
   </Grid>
-  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="BatchModeButton" Content="Batch auto-cut" Click="ToggleBatchMode" ToolTip="Select recordings to add kills or deaths to the timeline"/><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
-  <Border DockPanel.Dock="Top" x:Name="BatchPanel" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12" Margin="0,2,0,6">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+  <Border DockPanel.Dock="Bottom" x:Name="BatchPanel" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12" Margin="0,2,0,6">
    <StackPanel>
     <WrapPanel x:Name="BatchOptions">
      <StackPanel Margin="0,0,10,5"><TextBlock Text="Events" Style="{StaticResource Sub}"/>
@@ -65,6 +65,7 @@
       </ComboBox></StackPanel>
      <StackPanel Margin="0,0,8,5"><TextBlock Text="Before (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchBefore" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds before"/></StackPanel>
      <StackPanel Margin="0,0,12,5"><TextBlock Text="After (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchAfter" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds after"/></StackPanel>
+     <Button x:Name="BatchClear" Click="ClearLibrarySelection" Content="Clear selection" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
      <Button x:Name="BatchVisible" Click="SelectVisibleRecordings" Content="Select visible" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
      <Button x:Name="BatchSend" Click="SendBatchClick" Content="Add to timeline" Style="{StaticResource Accent}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
     </WrapPanel>

@@ -7,6 +7,8 @@ using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -46,12 +48,31 @@ internal static class FeatureUiChecks
         var kind=Find<ComboBox>(window,"BatchEvent");
         var summary=Find<TextBlock>(window,"BatchSummary");
         var send=Find<Button>(window,"BatchSend");
-        Click(window,"BatchModeButton");await Layout(window);
-        Require(!send.IsEnabled && Cards(window).Count()==1,"batch should start with no selections");
-        Cards(window).Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Require(send.IsEnabled && !Application.Current.Windows.OfType<Editor>().Any(),"selecting recording opened a preview");
-        champion.SelectedIndex=0;search.Text="sample";Click(window,"TilesViewButton");await Layout(window);
-        Require(Cards(window).Count()==7 && Cards(window).Count(b=>b.IsEnabled)==1,"unmarked recordings should not be selectable");
+        await Layout(window);
+        Require(!send.IsEnabled && Cards(window).Count()==1,"library should start with no selections");
+        var card=Cards(window).Single();
+        card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(send.IsEnabled && !Application.Current.Windows.OfType<Editor>().Any(),"single click opened a preview");
+        card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
+        var opened=Application.Current.Windows.OfType<Editor>().Single();opened.Close();
+        for(int i=0;i<300 && opened.IsVisible;i++)await Task.Delay(50);
+        champion.SelectedIndex=0;search.Text="";await Layout(window);
+        var cards=Cards(window).ToArray();
+        string FileOf(Button c)=>Path.Combine(Home.Videos,(string)c.ToolTip);
+        int[] Selected()=>cards.Select((c,i)=>(c,i)).Where(x=>AutomationProperties.GetItemStatus(x.c)=="Selected").Select(x=>x.i).ToArray();
+        cards[5].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.SelectRecording(FileOf(cards[2]),ModifierKeys.Control);
+        Require(Selected().SequenceEqual(new[]{2,5}),"Ctrl did not add noncontiguous recordings");
+        window.SelectRecording(FileOf(cards[2]),ModifierKeys.Control);
+        Require(Selected().SequenceEqual(new[]{5}),"Ctrl did not toggle a selected recording off");
+        window.SelectRecording(FileOf(cards[0]),ModifierKeys.Shift);
+        Require(Selected().SequenceEqual(new[]{0,1,2}),"reverse Shift range excluded an endpoint");
+        window.SelectRecording(FileOf(cards[6]),ModifierKeys.Control);
+        window.SelectRecording(FileOf(cards[7]),ModifierKeys.Control|ModifierKeys.Shift);
+        Require(Selected().SequenceEqual(new[]{0,1,2,6,7}),"Ctrl+Shift lost the existing selection or crossed the wrong date group");
+        cards.Single(c=>FileOf(c)==source).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        search.Text="sample 02";Click(window,"TilesViewButton");await Layout(window);
+        Require(Cards(window).Count()==1,"tile filter did not restrict visible recording");
         Click(window,"BatchVisible");await Layout(window);
         Require(summary.Text.Contains("2 selected") && summary.Text.Contains("3 kills"),"hidden selection, old unidentified kill or deduplication");
         search.Text="";Find<TextBox>(window,"BatchBefore").Text="0";
@@ -83,7 +104,7 @@ internal static class FeatureUiChecks
         Click(timeline,"UndoButton");Require(Sequence.Load(timeline.ProjectFile).Clips.SequenceEqual(clips),"one undo should remove one whole library batch");
         Click(timeline,"UndoButton");Require(Sequence.Load(timeline.ProjectFile).End==0 && Directory.GetFiles(Home.Exports,"*.mp4").Length==exports,"batch left timeline clips or intermediate MP4");
         timeline.Close();for(int i=0;i<400 && timeline.IsVisible;i++)await Task.Delay(50);
-        Click(window,"BatchModeButton");Click(window,"ListViewButton");
+        Click(window,"BatchClear");Click(window,"ListViewButton");
     }
 
     public static async Task Run(Action<string> note,string reportDirectory){
