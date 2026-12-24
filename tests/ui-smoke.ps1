@@ -217,7 +217,7 @@ try{
     $walker=[Windows.Automation.TreeWalker]::ControlViewWalker;$button=$clip
     while($button -and $button.Current.ControlType -ne [Windows.Automation.ControlType]::Button){$button=$walker.GetParent($button)}
     if(!$button){throw 'clip button'}
-    Click $button
+    Click (Find-Name $button 'Edit  ›')
     $editor=Wait-Until {Find-Dialog 'Moments · Clip Editor'} 'editor'
     Wait-Until {(Find-Id $editor 'Feedback').Current.Name -like 'Ready*'} 'video preview' 30|Out-Null
     Screenshot ([intptr]$editor.Current.NativeWindowHandle) (Join-Path $project 'build\editor-ui.png')

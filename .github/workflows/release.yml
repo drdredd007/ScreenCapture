@@ -94,9 +94,11 @@ jobs:
           @"
           Moments $version for Windows 11 x64.
 
-          Create an MP4 death montage from a League match card. Pick an enemy champion you killed or My deaths, choose all episodes or the first N, and set the seconds before and after each death (0.5 each by default).
+          Select recordings in the library with Ctrl-click or Shift-click, choose My kills or My deaths, then use Add to timeline. Ctrl+Shift-click adds a range to the selection, double-click opens a recording, and Ctrl+Z undoes a whole batch.
 
-          Auto-save can keep short kill and death windows alongside full highlights in a single match recording. Previously saved personal death markers also work.
+          Delete selected library recordings from disk using the Delete key or Delete button. Confirm the full file list before permanent removal, including event metadata and cached thumbnails.
+
+          The new Add to timeline button beside Export MP4 appends your selected kill or death episodes to the current montage. Each episode is an editable clip with its selected audio tracks. Undo removes the batch in one step.
 
           Download **$zip**, extract the whole archive to a writable folder, and run **Moments.exe**. FFmpeg and FFprobe are included. Requires **.NET Desktop Runtime 10 x64**.
 

@@ -43,7 +43,11 @@
      </Grid>
      <TextBlock Text="Episodes in match order" Style="{StaticResource Field}"/><ComboBox x:Name="AutoCutCount" AutomationProperties.Name="Number of episodes" SelectionChanged="AutoCutLengthChanged"/>
      <TextBlock x:Name="AutoCutSummary" Style="{StaticResource Sub}" Margin="0,8,0,6"/>
-     <Button x:Name="AutoCutExport" Content="Export montage · MP4" Click="AutoCutExportClick" IsEnabled="False" Style="{StaticResource Accent}" Margin="0"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Button x:Name="AutoCutExport" Content="Export MP4" Click="AutoCutActionClick" IsEnabled="False" Style="{StaticResource Accent}" Padding="4,8" Margin="0" ToolTip="Export the selected episodes as one MP4"/>
+      <Button x:Name="AutoCutToTimeline" Grid.Column="2" Content="Add to timeline" Click="AutoCutActionClick" IsEnabled="False" Padding="4,8" Margin="0" ToolTip="Append each episode as a separate clip to the current montage"/>
+     </Grid>
     </StackPanel>
     <StackPanel x:Name="GameEventsSection" Visibility="Collapsed"><Border Style="{StaticResource Rule}"/><TextBlock Text="GAME EVENTS" Style="{StaticResource Section}"/><StackPanel x:Name="GameEventLinks" Margin="0,8,0,0"/></StackPanel>
     <Border Style="{StaticResource Rule}"/><TextBlock Text="CUTS" Style="{StaticResource Section}"/><TextBlock x:Name="CutHint" Style="{StaticResource Field}" Text="Set markers A and B to select a range."/>

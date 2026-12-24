@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     {
         Editing=new(cfg);
         updateService=updates;updateInstaller=installer??new UpdateInstaller();restartForUpdate=restart??Close;InitializeComponent();InitializeUpdates();
+        BatchBefore.Text=Home.N(cfg.LolAutoSave.CutBefore);BatchAfter.Text=Home.N(cfg.LolAutoSave.CutAfter);
         Editing.LibraryChanged+=()=>{if(!quitting && page==1)LoadLibrary();};
         Editing.WindowsChanged+=()=>{if(!quitting)UpdateButtons(updateCancel!=null);};
         Style=(Style)FindResource(typeof(Window));
@@ -66,6 +67,7 @@ public partial class MainWindow : Window
     async void OnClosing(object? s,CancelEventArgs e)
     {
         if(closed)return;e.Cancel=true;if(quitting)return;quitting=true;timer.Stop();lolTimer.Stop();lolLife.Cancel();await StopUpdates();Message("Finishing recording…");
+        if(deleteWork is { } deletion){try{await deletion;}catch(Exception ex){Home.Log("Library deletion: "+ex.Message);}}
         await Editing.CloseAll();
         await gate.WaitAsync();try{if(capture!=null)await StopCapture();}catch(Exception ex){Home.Log(ex.ToString());}
         finally{StopListening();Native.UnregisterHotKey(hwnd,hotkeyId);waiter?.Unregister(null);showEvent.Dispose();lolClient.Dispose();tray.Visible=false;tray.Dispose();closed=true;gate.Release();_=Dispatcher.BeginInvoke(()=>System.Windows.Application.Current.Shutdown());}
@@ -181,7 +183,7 @@ public partial class MainWindow : Window
     }
     void ShowPage(int n){
         page=n;PageTitle.Text=new[]{"Capture","Library","Settings"}[n];
-        var pages=new[]{CapturePage,LibraryPage,SettingsPage};var nav=new[]{CaptureNav,LibraryNav,SettingsNav};
+        FrameworkElement[] pages=[CapturePage,LibraryPage,SettingsPage];var nav=new[]{CaptureNav,LibraryNav,SettingsNav};
         for(int i=0;i<3;i++){pages[i].Visibility=i==n?Visibility.Visible:Visibility.Collapsed;nav[i].Background=(i==n?(Brush)FindResource("SelectedSurface"):Brushes.Transparent);nav[i].Foreground=(Brush)FindResource(i==n?"Mint":"Dim");}
         if(n==1)LoadLibrary();
     }

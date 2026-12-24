@@ -17,11 +17,14 @@ internal static class Media
         return Tag("codec_name")=="h264" && Tag("pix_fmt")=="yuv420p" && Tag("color_range")=="pc" &&
             Tag("color_space")=="gbr" && Tag("color_primaries")=="bt709" && Tag("color_transfer")=="iec61966-2-1";
     }
+    internal static string ThumbnailPath(FileInfo file){
+        string key=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("color3"+file.FullName+file.Length+file.LastWriteTimeUtc.Ticks)));
+        return Path.Combine(Home.Work,"thumbs",key+".jpg");
+    }
     public static async Task<System.Windows.Media.Imaging.BitmapImage> Thumbnail(FileInfo file,CancellationToken ct=default)
     {
-        string key=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("color3"+file.FullName+file.Length+file.LastWriteTimeUtc.Ticks)));
-        string cache=Path.Combine(Home.Work,"thumbs");Directory.CreateDirectory(cache);
-        string path=Path.Combine(cache,key+".jpg");
+        string path=ThumbnailPath(file),cache=Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(cache);
         if(!File.Exists(path)){
             string tmp=Path.Combine(cache,Guid.NewGuid().ToString("N")+".jpg");
             try{
@@ -29,6 +32,7 @@ internal static class Media
                 string filter=(info.LegacyRgbTags?DesktopYuv+",":"")+"scale=480:-2";
                 await Proc.Run("ffmpeg",["-v","error","-y","-i",file.FullName,"-frames:v","1","-vf",filter,"-q:v","5",tmp],ct);
                 try{File.Move(tmp,path);}catch(IOException) when(File.Exists(path)){}
+                if(!File.Exists(file.FullName)){File.Delete(path);throw new FileNotFoundException("Recording removed.",file.FullName);}
             }finally{File.Delete(tmp);}
         }
         var bi=new System.Windows.Media.Imaging.BitmapImage();bi.BeginInit();bi.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;

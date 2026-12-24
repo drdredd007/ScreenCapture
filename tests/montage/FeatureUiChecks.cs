@@ -7,6 +7,8 @@ using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -40,6 +42,113 @@ internal static class FeatureUiChecks
         w.UpdateLayout();var bmp=new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth),(int)Math.Ceiling(w.ActualHeight),96,96,PixelFormats.Pbgra32);
         bmp.Render(w);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));using var output=File.Create(file);png.Save(output);
     }
+    static async Task CheckBatchCut(MainWindow window,string source,string legacy,string reports){
+        var search=Find<TextBox>(window,"Search");
+        var champion=Find<ComboBox>(window,"ChampionFilter");
+        var kind=Find<ComboBox>(window,"BatchEvent");
+        var summary=Find<TextBlock>(window,"BatchSummary");
+        var send=Find<Button>(window,"BatchSend");
+        await Layout(window);
+        Require(!send.IsEnabled && Cards(window).Count()==1,"library should start with no selections");
+        var card=Cards(window).Single();
+        card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(send.IsEnabled && !Application.Current.Windows.OfType<Editor>().Any(),"single click opened a preview");
+        card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
+        var opened=Application.Current.Windows.OfType<Editor>().Single();opened.Close();
+        for(int i=0;i<300 && opened.IsVisible;i++)await Task.Delay(50);
+        champion.SelectedIndex=0;search.Text="";await Layout(window);
+        var cards=Cards(window).ToArray();
+        string FileOf(Button c)=>Path.Combine(Home.Videos,(string)c.ToolTip);
+        int[] Selected()=>cards.Select((c,i)=>(c,i)).Where(x=>AutomationProperties.GetItemStatus(x.c)=="Selected").Select(x=>x.i).ToArray();
+        cards[5].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.SelectRecording(FileOf(cards[2]),ModifierKeys.Control);
+        Require(Selected().SequenceEqual(new[]{2,5}),"Ctrl did not add noncontiguous recordings");
+        window.SelectRecording(FileOf(cards[2]),ModifierKeys.Control);
+        Require(Selected().SequenceEqual(new[]{5}),"Ctrl did not toggle a selected recording off");
+        window.SelectRecording(FileOf(cards[0]),ModifierKeys.Shift);
+        Require(Selected().SequenceEqual(new[]{0,1,2}),"reverse Shift range excluded an endpoint");
+        window.SelectRecording(FileOf(cards[6]),ModifierKeys.Control);
+        window.SelectRecording(FileOf(cards[7]),ModifierKeys.Control|ModifierKeys.Shift);
+        Require(Selected().SequenceEqual(new[]{0,1,2,6,7}),"Ctrl+Shift lost the existing selection or crossed the wrong date group");
+        cards.Single(c=>FileOf(c)==source).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        search.Text="sample 02";Click(window,"TilesViewButton");await Layout(window);
+        Require(Cards(window).Count()==1,"tile filter did not restrict visible recording");
+        Click(window,"BatchVisible");await Layout(window);
+        Require(summary.Text.Contains("2 selected") && summary.Text.Contains("3 kills"),"hidden selection, old unidentified kill or deduplication");
+        search.Text="";Find<TextBox>(window,"BatchBefore").Text="0";
+        Find<TextBox>(window,"BatchAfter").Text="0";
+        Require(!send.IsEnabled,"empty batch duration");
+        Find<TextBox>(window,"BatchBefore").Text="0,4";Find<TextBox>(window,"BatchAfter").Text="0.6";
+        window.Width=1090;window.Height=750;await Layout(window);
+        var scroll=Find<ScrollViewer>(window,"LibraryScroll");
+        var sendPosition=send.TranslatePoint(new Point(),window);
+        scroll.ScrollToEnd();await Layout(window);
+        Require(scroll.VerticalOffset>0 && sendPosition==send.TranslatePoint(new Point(),window),"library batch actions scrolled away");
+        scroll.ScrollToHome();await Layout(window);
+        Shot(window,Path.Combine(reports,"library-batch-auto-cut.png"));
+        int exports=Directory.GetFiles(Home.Exports,"*.mp4").Length;
+        Click(window,"BatchSend");
+        for(int i=0;i<400 && !send.IsEnabled;i++)await Task.Delay(50);
+        var timeline=Application.Current.Windows.OfType<AssemblyWindow>().Single();
+        var clips=Sequence.Load(timeline.ProjectFile).Clips.Where(c=>c.Lane>0).ToArray();
+        Require(clips.Length==3 && clips.Select(c=>c.File).SequenceEqual(new[]{source,source,legacy}) &&
+            clips.Select(c=>c.In).SequenceEqual(new[]{78,118,58}) && clips.Select(c=>c.Start).SequenceEqual(new[]{0,5,10}) &&
+            clips.All(c=>c.Length==5),"wrong sources, order or lengths in bulk kill insertion");
+        kind.SelectedIndex=1;await Layout(window);
+        Require(summary.Text.Contains("2 deaths"),"records without deaths contributed episodes");
+        Click(window,"BatchSend");
+        for(int i=0;i<400 && !send.IsEnabled;i++)await Task.Delay(50);
+        var all=Sequence.Load(timeline.ProjectFile).Clips.Where(c=>c.Lane>0).ToArray();
+        Require(all.Length==5 && all.Take(3).SequenceEqual(clips) && all.Skip(3).All(c=>c.File==source) &&
+            all.Skip(3).Select(c=>c.In).SequenceEqual(new[]{198,258}),"bulk own deaths changed existing edits or used wrong events");
+        Click(timeline,"UndoButton");Require(Sequence.Load(timeline.ProjectFile).Clips.SequenceEqual(clips),"one undo should remove one whole library batch");
+        Click(timeline,"UndoButton");Require(Sequence.Load(timeline.ProjectFile).End==0 && Directory.GetFiles(Home.Exports,"*.mp4").Length==exports,"batch left timeline clips or intermediate MP4");
+        timeline.Close();for(int i=0;i<400 && timeline.IsVisible;i++)await Task.Delay(50);
+        Click(window,"BatchClear");Click(window,"ListViewButton");
+    }
+
+    static async Task CheckDelete(MainWindow window,string source){
+        // Use only the two disposable copies created by this UI fixture.
+        string a=Directory.GetFiles(Home.Videos,"sample 07*.mp4").Single(), b=Directory.GetFiles(Home.Videos,"sample 08*.mp4").Single();
+        foreach(string file in new[]{a,b})new ClipEvents("League of Legends",[new("Death",1,1)]).Save(file);
+        await Media.Thumbnail(new FileInfo(a));await Media.Thumbnail(new FileInfo(b));
+        string thumbA=Media.ThumbnailPath(new FileInfo(a)),thumbB=Media.ThumbnailPath(new FileInfo(b));
+        Click(window,"CaptureNav");Click(window,"LibraryNav");await Layout(window);
+        window.SelectRecording(a,ModifierKeys.None);window.SelectRecording(b,ModifierKeys.Control);
+        var search=Find<TextBox>(window,"Search");search.Text="sample 07";await Layout(window);
+
+        async Task Confirm(bool yes,bool viaKey,int count,int hidden){
+            bool matches=false;
+            var answer=window.Dispatcher.InvokeAsync(()=>{
+                var dialog=Application.Current.Windows.OfType<DeleteRecordingsDialog>().Single();
+                try{
+                    matches=Find<ListBox>(dialog,"FileList").Items.Count==count && Find<Button>(dialog,"CancelDelete").IsDefault &&
+                        (hidden==0 || Find<TextBlock>(dialog,"Details").Text.Contains($"{hidden} hidden"));
+                    if(yes)Click(dialog,"ConfirmDelete");
+                }finally{if(dialog.IsVisible)dialog.Close();}
+            },DispatcherPriority.Background);
+            if(viaKey){
+                var card=Cards(window).Single();card.Focus();
+                card.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(window)!,Environment.TickCount,Key.Delete){RoutedEvent=Keyboard.PreviewKeyDownEvent});
+            }else Click(window,"DeleteRecordings");
+            await answer.Task;Require(matches,"wrong selection, hidden count or default in delete confirmation");
+            for(int i=0;i<200 && !Find<WrapPanel>(window,"BatchOptions").IsEnabled;i++)await Task.Delay(30);
+        }
+
+        await Confirm(false,true,2,1);
+        Require(File.Exists(a) && File.Exists(b) && File.Exists(thumbA) && File.Exists(a+".events.json"),"canceling deletion changed files");
+        using(var locked=new FileStream(b,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            await Confirm(true,false,2,1);
+            Require(!File.Exists(a) && !File.Exists(thumbA) && !File.Exists(a+".events.json"),"confirmed recording, cache or markers survived");
+            Require(File.Exists(b) && File.Exists(thumbB) && File.Exists(b+".events.json"),"failed deletion removed the locked recording or its data");
+        }
+        search.Text="sample 08";await Layout(window);
+        Require(Cards(window).Count()==1 && AutomationProperties.GetItemStatus(Cards(window).Single())=="Selected","failed recording was not kept selected for retry");
+        await Confirm(true,false,1,0);
+        Require(!File.Exists(b) && !File.Exists(thumbB) && !File.Exists(b+".events.json") && !Cards(window).Any() &&
+            File.Exists(source) && File.Exists(source+".events.json"),"retry failed or unselected recording modified");
+    }
+
     public static async Task Run(Action<string> note,string reportDirectory){
         new Settings{Auto=false,LibraryTiles=false}.Save();
         string source=Path.Combine(Home.Videos,"LoL · Match highlights.mp4");
@@ -50,7 +159,7 @@ internal static class FeatureUiChecks
         var metadata=ClipEvents.Read(source)!;
         (metadata with{Match=new("Jinx","Jinx",new(14,3,8),1961,true)}).Save(source);
         string incomplete=Path.Combine(Home.Videos,"sample 02 — a longer recording name for layout.mp4");
-        new ClipEvents("League of Legends",[],new("Ashe","Ashe",new(0,0,1))).Save(incomplete);
+        new ClipEvents("League of Legends",[new("Kill",12,120),new("My kills",12,120),new("Double kill",12,120)],new("Ashe","Ashe",new(0,0,1))).Save(incomplete);
         var releases=new FakeReleases{Tag="v9.0.0",Delay=150};
         var installer=new FakeInstaller();bool restart=false;
         var window=new MainWindow(new UpdateService(new HttpClient(releases)),installer,()=>restart=true);window.Show();await Layout(window);
@@ -106,7 +215,7 @@ internal static class FeatureUiChecks
         Require(Find<TextBlock>(preview,"AutoCutSummary").Text.Contains("2 clips · 2 s"),"default death window is not one second");
         targets.SelectedIndex=1;Find<ComboBox>(preview,"AutoCutCount").SelectedIndex=1;
         var before=Find<TextBox>(preview,"AutoCutBefore");before.Text="6";
-        Require(!Find<Button>(preview,"AutoCutExport").IsEnabled,"invalid duration enabled export");
+        Require(!Find<Button>(preview,"AutoCutExport").IsEnabled && !Find<Button>(preview,"AutoCutToTimeline").IsEnabled,"invalid duration enabled an auto-cut action");
         before.Text="0,4";Find<TextBox>(preview,"AutoCutAfter").Text="0.6";
         Require(Find<TextBlock>(preview,"AutoCutSummary").Text.Contains("1 clip · 1 s"),"duration preview or episode limit");
         Find<StackPanel>(preview,"AutoCutSection").BringIntoView();await Layout(preview);
@@ -117,6 +226,8 @@ internal static class FeatureUiChecks
         Require(Math.Abs((await Media.Probe(output)).Duration-1)<.12 && Settings.Load().LolAutoSave.CutBefore==.4,"real own-death MP4, count or persisted timing");
         File.Delete(output);
         preview.Close();for(int i=0;i<100 && preview.IsVisible;i++)await Task.Delay(50);
+        await CheckBatchCut(window,source,incomplete,reportDirectory);
+        await CheckDelete(window,source);
         Find<TextBox>(window,"Search").Text="does-not-exist";await Layout(window);Require(Cards(window).Count()==0,"empty search");
         window.Width=1090;window.Height=750;Click(window,"SettingsNav");await Layout(window);
         var options=Find<WrapPanel>(window,"LolEventOptions").Children.OfType<CheckBox>().ToArray();
