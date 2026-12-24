@@ -59,6 +59,11 @@ internal static class FeatureUiChecks
         Require(!send.IsEnabled,"empty batch duration");
         Find<TextBox>(window,"BatchBefore").Text="0,4";Find<TextBox>(window,"BatchAfter").Text="0.6";
         window.Width=1090;window.Height=750;await Layout(window);
+        var scroll=Find<ScrollViewer>(window,"LibraryScroll");
+        var sendPosition=send.TranslatePoint(new Point(),window);
+        scroll.ScrollToEnd();await Layout(window);
+        Require(scroll.VerticalOffset>0 && sendPosition==send.TranslatePoint(new Point(),window),"library batch actions scrolled away");
+        scroll.ScrollToHome();await Layout(window);
         Shot(window,Path.Combine(reports,"library-batch-auto-cut.png"));
         int exports=Directory.GetFiles(Home.Exports,"*.mp4").Length;
         Click(window,"BatchSend");

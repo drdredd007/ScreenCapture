@@ -188,7 +188,9 @@ public partial class AssemblyWindow : Window
         await addGate.WaitAsync(token);
         try{
             var batches=new List<(string File,ClipInfo Media,Interval[] Ranges)>();
-            foreach(var source in sources){
+            for(int index=0;index<sources.Length;index++){
+                var source=sources[index];
+                if(sources.Length>1)Say($"Reading recording {index+1} of {sources.Length}…");
                 if(!File.Exists(source.File))throw new FileNotFoundException("Recording unavailable: "+Path.GetFileName(source.File),source.File);
                 var media=await Probe(source.File);
                 token.ThrowIfCancellationRequested();

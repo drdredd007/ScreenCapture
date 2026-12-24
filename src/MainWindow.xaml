@@ -17,33 +17,6 @@
  </StackPanel></Border>
  <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><TextBlock Style="{StaticResource Kicker}" Text="GAME REPLAYS"/><TextBlock x:Name="ReplayTitle" Style="{StaticResource H2}" Margin="0,5,0,3"/><TextBlock x:Name="ReplayHint" Style="{StaticResource Sub}"/><TextBlock x:Name="AutoSaveStatus" Style="{StaticResource Sub}" Foreground="{StaticResource Mint}" Margin="0,6,0,0" TextWrapping="Wrap"/><WrapPanel Margin="0,12,0,0"><Button x:Name="SaveReplayButton" Content="Save replay" IsEnabled="False" Click="ReplayClick"/><Button Content="Choose games" Click="GamesClick"/></WrapPanel></StackPanel></Border>
  </StackPanel>
- <StackPanel x:Name="LibraryPage" Visibility="Collapsed">
-  <Grid Margin="0,0,0,12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel Margin="0,0,12,0"><TextBlock Text="Search" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
-    <TextBox x:Name="Search" MinHeight="36" ToolTip="Search by name, date or champion" TextChanged="SearchChanged"/></StackPanel>
-   <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="My champion" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
-    <ComboBox x:Name="ChampionFilter" AutomationProperties.Name="My champion" SelectionChanged="ChampionChanged"/></StackPanel>
-   <Button Grid.Column="2" Content="Open recordings folder ↗" Click="OpenFolder" VerticalAlignment="Bottom" Margin="0" MinHeight="36"/>
-  </Grid>
-  <DockPanel Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="BatchModeButton" Content="Batch auto-cut" Click="ToggleBatchMode" ToolTip="Select recordings to add kills or deaths to the timeline"/><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
-  <Border x:Name="BatchPanel" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12" Margin="0,2,0,6">
-   <StackPanel>
-    <WrapPanel x:Name="BatchOptions">
-     <StackPanel Margin="0,0,10,5"><TextBlock Text="Events" Style="{StaticResource Sub}"/>
-      <ComboBox x:Name="BatchEvent" Width="115" SelectedIndex="0" SelectionChanged="BatchOptionsChanged" AutomationProperties.Name="Events">
-       <ComboBoxItem Content="My kills"/><ComboBoxItem Content="My deaths"/>
-      </ComboBox></StackPanel>
-     <StackPanel Margin="0,0,8,5"><TextBlock Text="Before (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchBefore" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds before"/></StackPanel>
-     <StackPanel Margin="0,0,12,5"><TextBlock Text="After (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchAfter" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds after"/></StackPanel>
-     <Button x:Name="BatchVisible" Click="SelectVisibleRecordings" Content="Select visible" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
-     <Button x:Name="BatchSend" Click="SendBatchClick" Content="Add to timeline" Style="{StaticResource Accent}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
-    </WrapPanel>
-    <TextBlock x:Name="BatchSummary" Style="{StaticResource Sub}" Margin="0,3,0,0" TextWrapping="Wrap"/>
-   </StackPanel>
-  </Border>
-  <StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/>
- </StackPanel>
  <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
  <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource Kicker}" Text="REPLAYS"/><CheckBox x:Name="AutoBox" Content="Start the replay buffer when a selected game launches" Click="SettingsChanged"/><WrapPanel Margin="0,6,0,0"><StackPanel Margin="0,0,18,0"><TextBlock Text="Replay length" Style="{StaticResource Sub}"/><ComboBox x:Name="LengthBox" SelectionChanged="SettingsChanged"/></StackPanel><StackPanel><TextBlock Text="Save replay" Style="{StaticResource Sub}"/><Button x:Name="HotkeyButton" MinWidth="170" Margin="0" Padding="12,7" Click="ListenHotkey" ToolTip="Click, then press your shortcut"/></StackPanel></WrapPanel>
  <TextBlock x:Name="HotkeyHelp" Style="{StaticResource Sub}" Margin="0,6,0,0" Text="Click the shortcut to change it."/>
@@ -73,6 +46,33 @@
  <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Downloads, verifies and installs the update, then restarts Moments. Your settings and recordings are kept. Stop recording, turn off the replay buffer and close the editor before updating."/>
  </StackPanel></Border>
  </StackPanel></Grid></ScrollViewer>
+ <DockPanel x:Name="LibraryPage" Grid.Row="1" Visibility="Collapsed">
+  <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Margin="0,0,12,0"><TextBlock Text="Search" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
+    <TextBox x:Name="Search" MinHeight="36" ToolTip="Search by name, date or champion" TextChanged="SearchChanged"/></StackPanel>
+   <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="My champion" Style="{StaticResource Sub}" Margin="0,0,0,4"/>
+    <ComboBox x:Name="ChampionFilter" AutomationProperties.Name="My champion" SelectionChanged="ChampionChanged"/></StackPanel>
+   <Button Grid.Column="2" Content="Open recordings folder ↗" Click="OpenFolder" VerticalAlignment="Bottom" Margin="0" MinHeight="36"/>
+  </Grid>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="BatchModeButton" Content="Batch auto-cut" Click="ToggleBatchMode" ToolTip="Select recordings to add kills or deaths to the timeline"/><Button x:Name="ListViewButton" Content="☷  List" Tag="list" Click="LibraryViewClick" ToolTip="Compact list"/><Button x:Name="TilesViewButton" Content="▦  Tiles" Tag="tiles" Click="LibraryViewClick" ToolTip="Large preview tiles"/></StackPanel><TextBlock x:Name="LibraryCount" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+  <Border DockPanel.Dock="Top" x:Name="BatchPanel" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12" Margin="0,2,0,6">
+   <StackPanel>
+    <WrapPanel x:Name="BatchOptions">
+     <StackPanel Margin="0,0,10,5"><TextBlock Text="Events" Style="{StaticResource Sub}"/>
+      <ComboBox x:Name="BatchEvent" Width="115" SelectedIndex="0" SelectionChanged="BatchOptionsChanged" AutomationProperties.Name="Events">
+       <ComboBoxItem Content="My kills"/><ComboBoxItem Content="My deaths"/>
+      </ComboBox></StackPanel>
+     <StackPanel Margin="0,0,8,5"><TextBlock Text="Before (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchBefore" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds before"/></StackPanel>
+     <StackPanel Margin="0,0,12,5"><TextBlock Text="After (s)" Style="{StaticResource Sub}"/><TextBox x:Name="BatchAfter" Width="68" TextChanged="BatchOptionsChanged" AutomationProperties.Name="Seconds after"/></StackPanel>
+     <Button x:Name="BatchVisible" Click="SelectVisibleRecordings" Content="Select visible" VerticalAlignment="Bottom" Margin="0,0,8,5"/>
+     <Button x:Name="BatchSend" Click="SendBatchClick" Content="Add to timeline" Style="{StaticResource Accent}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+    </WrapPanel>
+    <TextBlock x:Name="BatchSummary" Style="{StaticResource Sub}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+   </StackPanel>
+  </Border>
+  <ScrollViewer x:Name="LibraryScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/></ScrollViewer>
+ </DockPanel>
  <TextBlock x:Name="Notice" Grid.Row="2" Text="Ready to record" Style="{StaticResource Sub}" TextTrimming="CharacterEllipsis" MaxHeight="48" Margin="0,12,0,0"/>
  </Grid></Grid></Window>
 

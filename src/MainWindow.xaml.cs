@@ -181,7 +181,7 @@ public partial class MainWindow : Window
     }
     void ShowPage(int n){
         page=n;PageTitle.Text=new[]{"Capture","Library","Settings"}[n];
-        var pages=new[]{CapturePage,LibraryPage,SettingsPage};var nav=new[]{CaptureNav,LibraryNav,SettingsNav};
+        FrameworkElement[] pages=[CapturePage,LibraryPage,SettingsPage];var nav=new[]{CaptureNav,LibraryNav,SettingsNav};
         for(int i=0;i<3;i++){pages[i].Visibility=i==n?Visibility.Visible:Visibility.Collapsed;nav[i].Background=(i==n?(Brush)FindResource("SelectedSurface"):Brushes.Transparent);nav[i].Foreground=(Brush)FindResource(i==n?"Mint":"Dim");}
         if(n==1)LoadLibrary();
     }
