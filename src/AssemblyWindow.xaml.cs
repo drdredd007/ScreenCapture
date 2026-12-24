@@ -6,6 +6,8 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 
 namespace Moments;
+internal sealed record TimelineSource(string File,Func<ClipInfo,Interval[]>? GetRanges=null,int[]? Streams=null);
+
 public partial class AssemblyWindow : Window
 {
     sealed record BinFile(string File,string Title,string Detail,BitmapImage? Thumb);
@@ -164,37 +166,57 @@ public partial class AssemblyWindow : Window
             }
         }catch(OperationCanceledException){}catch(Exception ex){Say(ex.Message);}finally{if(entered)addGate.Release();}
     }
-    internal async Task AppendSource(string file,Interval[]? ranges=null,int[]? streams=null){
-        if(closing)throw new OperationCanceledException("The video editor is closing.");
-        // Snapshot the send request before probing; subsequent source edits must
-        // not change the selected range or tracks already queued for insertion.
-        var job=AppendSourceCore(Path.GetFullPath(file),ranges?.ToArray(),streams?.ToArray());additions.Add(job);
-        try{await job;}finally{additions.Remove(job);}
+    internal Task AppendSource(string file,Interval[]? ranges=null,int[]? streams=null){
+        var savedRanges=ranges?.ToArray();
+        return AppendSources([new TimelineSource(Path.GetFullPath(file),savedRanges==null?null:_=>savedRanges,streams?.ToArray())]);
     }
-    async Task AppendSourceCore(string file,Interval[]? ranges,int[]? streams){
-        var token=life.Token;int revision=projectRevision;
+
+    internal async Task<int> AppendSources(TimelineSource[] sources){
+        if(closing)throw new OperationCanceledException("The video editor is closing.");
+        var job=AppendSourcesCore(sources);
+        additions.Add(job);
+        try{return await job;}
+        catch(Exception ex){if(!closing)Say(ex.Message);throw;}
+        finally{additions.Remove(job);}
+    }
+
+    async Task<int> AppendSourcesCore(TimelineSource[] sources){
+        var token=life.Token;
+        int revision=projectRevision;
         await initialized.Task.WaitAsync(token);
         if(!loaded)throw new IOException("Could not open the current montage project.");
         await addGate.WaitAsync(token);
         try{
-            var media=await Probe(file);token.ThrowIfCancellationRequested();
-            if(revision!=projectRevision)throw new IOException("The active project changed. Send the selection again to add it to this project.");
-            if(streams!=null)media=media with{Tracks=media.Tracks.Where(t=>streams.Contains(t.Index)).ToList()};
-            var selectedRanges=ranges??[new Interval(0,media.Duration)];
-            if(selectedRanges.Length==0)throw new ArgumentException("The selected range contains no kept frames.");
-            // Read the current sequence after awaiting, not a stale snapshot.
-            // Commit the entire batch as one undo step.
-            var next=edit;TimelineClip? first=null;
-            foreach(var range in selectedRanges){int count=next.Clips.Length;next=next.Add(file,media,1,next.End,range);first??=next.Clips[count];}
-            if(!file.StartsWith(Home.Videos+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) && !next.Imports.Contains(file,StringComparer.OrdinalIgnoreCase))
-                next=next with{Imports=[..next.Imports,file]};
+            var batches=new List<(string File,ClipInfo Media,Interval[] Ranges)>();
+            foreach(var source in sources){
+                if(!File.Exists(source.File))throw new FileNotFoundException("Recording unavailable: "+Path.GetFileName(source.File),source.File);
+                var media=await Probe(source.File);
+                token.ThrowIfCancellationRequested();
+                if(revision!=projectRevision)throw new IOException("The active project changed. Send the selection again to add it to this project.");
+                if(source.Streams!=null)media=media with{Tracks=media.Tracks.Where(t=>source.Streams.Contains(t.Index)).ToList()};
+                var ranges=source.GetRanges?.Invoke(media)??[new Interval(0,media.Duration)];
+                if(ranges.Length>0)batches.Add((source.File,media,ranges));
+            }
+            if(batches.Count==0)throw new ArgumentException("The selected recordings contain no matching frames.");
+            // Other edits may have landed during probing. Apply every source to the latest
+            // sequence without yielding, then persist the whole insertion as one undo step.
+            var next=edit;
+            TimelineClip? first=null;
+            int episodes=0;
+            foreach(var (file,media,ranges) in batches){
+                foreach(var range in ranges){
+                    int index=next.Clips.Length;
+                    next=next.Add(file,media,1,next.End,range);
+                    first??=next.Clips[index];
+                    episodes++;
+                }
+                if(!file.StartsWith(Home.Videos+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) && !next.Imports.Contains(file,StringComparer.OrdinalIgnoreCase))
+                    next=next with{Imports=[..next.Imports,file]};
+            }
             CancelDrag();
-            string message=ranges==null?"Source appended to the montage.":
-                selectedRanges.Length==1?"Selected range appended to the montage. Ctrl+Z to undo.":
-                $"{selectedRanges.Length} clips appended to the montage. Ctrl+Z to undo.";
-            if(!Commit(next,message))
-                throw new IOException("Could not save the montage draft. The selection was not added.");
-            selected=first!.Id;lane=1;DrawTimeline();
+            string message=episodes==1?"Clip appended to the montage. Ctrl+Z to undo.":$"{episodes} clips appended to the montage. Ctrl+Z to undo.";
+            if(!Commit(next,message))throw new IOException("Could not save the montage draft. The selection was not added.");
+            selected=first!.Id;lane=1;DrawTimeline();return episodes;
         }finally{addGate.Release();}
     }
     void SplitAt(int target,int at)

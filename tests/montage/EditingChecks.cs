@@ -82,6 +82,11 @@ internal static class EditingChecks
         timeline.Width=1100;timeline.Height=700;timeline.Activate();await Task.Delay(200);Shot(timeline,Path.Combine(reports,"shared-montage.png"));
         first.Close();await Wait(()=>!first.IsVisible);Check(second.IsVisible&&timeline.IsVisible&&Enabled(second)&&Enabled(main),"closing source closed or blocked other windows");
 
+        try{
+            await timeline.AppendSources([new TimelineSource(a),new TimelineSource(Path.Combine(Home.Videos,"missing.mp4"))]);
+            throw new Exception("missing second recording accepted");
+        }catch(FileNotFoundException){}
+        Check(Sequence.Load(draft).Clips.SequenceEqual(queued.Clips),"failed multi-source insertion changed the project");
         var canceled=new TaskCompletionSource<ClipInfo>(TaskCreationOptions.RunContinuationsAsynchronously);Field<Dictionary<string,Task<ClipInfo>>>(timeline,"probes")[a]=canceled.Task;
         var pending=timeline.AppendSource(a,[new Interval(0,.5)]);timeline.Close();canceled.SetResult(ai);
         try{await pending;throw new Exception("closed montage accepted pending append");}catch(OperationCanceledException){}

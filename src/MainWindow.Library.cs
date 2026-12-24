@@ -8,6 +8,8 @@ public partial class MainWindow
         public override string ToString()=>Name;
     }
     sealed record LibraryEntry(FileInfo File,ClipEvents? Markers,ChampionPortraits.Entry? Portrait){
+        public double[] KillTimes {get;}=DeathMontage.EventTimes(Markers,"Kill");
+        public double[] DeathTimes {get;}=DeathMontage.EventTimes(Markers,"Death");
         public string? ChampionName=>Markers?.Match?.Champion??Portrait?.Name??Markers?.Match?.ChampionId;
         public string? ChampionKey=>Portrait?.Id??Markers?.Match?.ChampionId??ChampionName;
         public bool Contains(string query)=>File.Name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
@@ -73,7 +75,7 @@ public partial class MainWindow
             TextWrapping=tiles?TextWrapping.Wrap:TextWrapping.NoWrap,MaxHeight=tiles?42:24});
         words.Children.Add(new TextBlock{Text=$"{file.CreationTime:HH:mm}   ·   {file.Extension[1..].ToUpperInvariant()}   ·   {file.Length/1048576d:0.#} MB",Style=(Style)FindResource("Sub"),FontSize=12});
         var tags=LibraryLayout.EventTags(markers);
-        if(tags.Length>0){
+        if(tags.Length>0 && !batchMode){
             var badges=new WrapPanel{Tag="EventTags",Margin=new Thickness(0,5,0,0),ToolTip=markers!.Game+" · saved events"};
             foreach(var tag in tags){
                 var moments=markers.Events.Where(e=>e!=null && !string.IsNullOrWhiteSpace(e.Label) &&
@@ -99,7 +101,9 @@ public partial class MainWindow
             Grid.SetColumn(words,1);grid.Children.Add(words);
             var edit=new TextBlock{Text="Edit  ›",Margin=new Thickness(10,0,5,0)};Grid.SetColumn(edit,2);grid.Children.Add(edit);button.Content=grid;
         }
-        button.Click+=(_,_)=>OpenLibraryClip(file.FullName);return button;
+        if(batchMode)BindBatchCard(entry,button,words);
+        else button.Click+=(_,_)=>OpenLibraryClip(file.FullName);
+        return button;
     }
     void OpenLibraryClip(string file,double? start=null,bool autoCut=false){
         if(quitting || installingUpdate || updateHandedOff)return;
@@ -139,6 +143,7 @@ public partial class MainWindow
                 var markers=ClipEvents.Read(file.FullName);
                 return new LibraryEntry(file,markers,ChampionPortraits.Find(markers?.Match));
             }).ToArray();
+        batchSelection.IntersectWith(libraryEntries.Select(e=>e.File.FullName));
         var selected=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
         var choices=libraryEntries.Where(e=>!string.IsNullOrWhiteSpace(e.ChampionKey)).DistinctBy(e=>e.ChampionKey,StringComparer.OrdinalIgnoreCase)
             .Select(e=>new ChampionChoice(e.ChampionKey!,e.ChampionName!)).OrderBy(c=>c.Name,StringComparer.CurrentCultureIgnoreCase)
@@ -158,6 +163,7 @@ public partial class MainWindow
     async void RenderLibrary(){
         int generation=++libraryGeneration;
         ClipList.Children.Clear();
+        visibleBatchBoxes.Clear();
         string query=Search.Text.Trim();
         string? champion=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
         var files=libraryEntries.Where(e=>(string.IsNullOrEmpty(champion) || string.Equals(e.ChampionKey,champion,StringComparison.OrdinalIgnoreCase)) &&
@@ -170,6 +176,7 @@ public partial class MainWindow
             Panel container=cfg.LibraryTiles?new WrapPanel():new StackPanel();ClipList.Children.Add(container);
             foreach(var file in group)container.Children.Add(LibraryCard(file,cfg.LibraryTiles,thumbnails));
         }
+        UpdateBatchControls();
         foreach(var (image,file) in thumbnails){
             if(generation!=libraryGeneration || page!=1 || quitting)return;
             try{image.Source=await Media.Thumbnail(file);}catch(Exception ex){Home.Log("Thumbnail: "+ex.Message);}

@@ -94,6 +94,8 @@ jobs:
           @"
           Moments $version for Windows 11 x64.
 
+          Library → Batch auto-cut adds kills or deaths from multiple recordings to the current timeline in chronological order. Select recordings across searches, choose your timing, and undo the entire insertion with Ctrl+Z.
+
           The new Add to timeline button beside Export MP4 appends your selected kill or death episodes to the current montage. Each episode is an editable clip with its selected audio tracks. Undo removes the batch in one step.
 
           Download **$zip**, extract the whole archive to a writable folder, and run **Moments.exe**. FFmpeg and FFprobe are included. Requires **.NET Desktop Runtime 10 x64**.
