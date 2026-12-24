@@ -24,6 +24,13 @@ public partial class MainWindow
     void BindLibraryCard(LibraryEntry entry,Button card){
         string path=entry.File.FullName;
         visibleCards[path]=card;
+        card.PreviewMouseLeftButtonDown+=(_,e)=>{
+            var modifiers=Keyboard.Modifiers;
+            if((modifiers&(ModifierKeys.Control|ModifierKeys.Shift))==0)return;
+            e.Handled=true;
+            card.Focus();
+            SelectRecording(path,modifiers);
+        };
         card.Click+=(_,e)=>{if(e.Source==card)SelectRecording(path,Keyboard.Modifiers);};
         card.MouseDoubleClick+=(_,e)=>{
             if(e.ChangedButton!=MouseButton.Left || Keyboard.Modifiers!=ModifierKeys.None)return;
