@@ -10,7 +10,10 @@ internal sealed record TimelineSource(string File,Func<ClipInfo,Interval[]>? Get
 
 public partial class AssemblyWindow : Window
 {
-    sealed record BinFile(string File,string Title,string Detail,BitmapImage? Thumb);
+    sealed record BinFile(string File,string Title,string Detail);
+    readonly SemaphoreSlim binThumbnailSlots=new(1);
+    readonly HashSet<Task> binThumbnails=[];
+    string? importSelection;
     static readonly HashSet<string> extensions=new(StringComparer.OrdinalIgnoreCase){".mp4",".mkv",".webm",".mov",".avi",".m4v",".mts",".m2ts"};
     internal static bool IsVideo(string path)=>extensions.Contains(Path.GetExtension(path));
     readonly string folder=Home.Temp("view");
@@ -34,6 +37,7 @@ public partial class AssemblyWindow : Window
     internal AssemblyWindow(string? firstFile=null)
     {
         InitializeComponent();Format.ItemsSource=new[]{"MP4","MKV","WebM"};Format.SelectedIndex=0;Bin.ItemsSource=library;
+        Monitor.PlaybackFrameReady+=()=>{if(playing && waitingForPicture){ResumeClock();UpdatePreview(false);}};
         Monitor.Failed+=err=>{if(!closing){Pause();Say("Preview: "+err);}};
         Loaded+=async (_,_)=>{
             try{
@@ -71,7 +75,6 @@ public partial class AssemblyWindow : Window
         UndoButton.IsEnabled=history.Count>0;RedoButton.IsEnabled=future.Count>0;
         ExportButton.IsEnabled=edit.End>0 || exportCancel!=null;
         DrawTimeline();UpdatePreview(true);
-        foreach(var file in edit.Clips.Select(c=>c.File).Distinct(StringComparer.OrdinalIgnoreCase))Warm(file);
     }
     void RestoreHistory(List<Sequence> from,List<Sequence> to)
     {
@@ -98,27 +101,47 @@ public partial class AssemblyWindow : Window
     async Task FillBin(int version)
     {
         try{
-            var paths=Directory.EnumerateFiles(Home.Videos,"*",SearchOption.AllDirectories).Where(IsVideo)
-                .Concat(edit.Imports).Concat(edit.Clips.Select(c=>c.File)).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(p=>new FileInfo(p)).OrderByDescending(f=>f.Exists?f.CreationTimeUtc:DateTime.MinValue).ToArray();
-            library.Clear();
-            foreach(var file in paths)library.Add(new(file.FullName,Home.ClipTitle(file.Name),file.Exists?$"{file.Extension.TrimStart('.').ToUpperInvariant()}   ·   {file.Length/1048576d:0.#} MB":"File unavailable",null));
-            for(int i=0;i<paths.Length;i++){
-                if(version!=libraryVersion||closing)return;
-                var file=paths[i];if(!file.Exists)continue;
-                try{var thumb=await Media.Thumbnail(file,life.Token);
-                    if(version!=libraryVersion||closing)return;
-                    var row=library[i];bool picked=Equals(Bin.SelectedItem,row);library[i]=row with{Thumb=thumb};if(picked)Bin.SelectedIndex=i;
-                }catch(OperationCanceledException){return;}catch(IOException){}
-            }
+            var project=edit;
+            var rows=await Task.Run(()=>Directory.EnumerateFiles(Home.Videos,"*",SearchOption.AllDirectories).Where(IsVideo)
+                .Concat(project.Imports).Concat(project.Clips.Select(c=>c.File)).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(p=>new FileInfo(p)).OrderByDescending(f=>f.Exists?f.CreationTimeUtc:DateTime.MinValue)
+                .Select(f=>new BinFile(f.FullName,Home.ClipTitle(f.Name),f.Exists?$"{f.Extension.TrimStart('.').ToUpperInvariant()}   ·   {f.Length/1048576d:0.#} MB":"File unavailable")).ToArray(),life.Token);
+            if(version!=libraryVersion || closing)return;
+            string? selection=importSelection??(Bin.SelectedItem as BinFile)?.File;
+            library.Clear();foreach(var row in rows)library.Add(row);
+            Bin.SelectedItem=rows.FirstOrDefault(b=>string.Equals(b.File,selection,StringComparison.OrdinalIgnoreCase));importSelection=null;
         }catch(Exception ex){if(!closing)Say(ex.Message);}
+    }
+    void BinThumbnailLoaded(object sender,RoutedEventArgs e)=>LoadBinThumbnail((Image)sender);
+    void BinThumbnailChanged(object sender,DependencyPropertyChangedEventArgs e){
+        if(((Image)sender).IsLoaded)LoadBinThumbnail((Image)sender);
+    }
+    void BinThumbnailUnloaded(object sender,RoutedEventArgs e){
+        var image=(Image)sender;(image.Tag as CancellationTokenSource)?.Cancel();image.Tag=null;image.Source=null;
+    }
+    async void LoadBinThumbnail(Image image){
+        BinThumbnailUnloaded(image,null!);
+        if(closing || image.DataContext is not BinFile row)return;
+        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        image.Tag=cancel;
+        var job=ReadBinThumbnail(image,row,cancel.Token);binThumbnails.Add(job);
+        try{await job;}finally{binThumbnails.Remove(job);if(image.Tag==cancel)image.Tag=null;}
+    }
+    async Task ReadBinThumbnail(Image image,BinFile row,CancellationToken token){
+        try{
+            await binThumbnailSlots.WaitAsync(token);
+            try{
+                var thumb=await Task.Run(()=>Media.Thumbnail(new FileInfo(row.File),token),token);
+                if(!token.IsCancellationRequested)image.Source=thumb;
+            }finally{binThumbnailSlots.Release();}
+        }catch(OperationCanceledException){}catch(Exception ex){Home.Log("Bin thumbnail: "+ex.Message);}
     }
     void RegisterImports(IEnumerable<string> files)
     {
         var found=files.Where(f=>IsVideo(f)&&File.Exists(f)).Select(Path.GetFullPath).ToArray();
         if(found.Length==0){Say("Choose a supported video file.");return;}
         var all=edit.Imports.Concat(found).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if(all.Length!=edit.Imports.Length)Commit(edit with{Imports=all},"Video added to the media bin.");
+        if(all.Length!=edit.Imports.Length){importSelection=found[0];Commit(edit with{Imports=all},"Video added to the media bin.");}
         Bin.SelectedItem=library.FirstOrDefault(b=>string.Equals(b.File,found[0],StringComparison.OrdinalIgnoreCase));
     }
     void ImportClick(object s,RoutedEventArgs e){
@@ -252,7 +275,7 @@ public partial class AssemblyWindow : Window
     }
     async void ExportClick(object s,RoutedEventArgs e){
         if(exportCancel!=null){exportCancel.Cancel();return;}if(!loaded||edit.End==0)return;
-        Pause();var snapshot=edit;exportCancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);ExportButton.Content="Cancel export";
+        var snapshot=edit;exportCancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);ExportButton.Content="Cancel export";
         var job=SequenceRender.Export(snapshot,((string)Format.SelectedItem).ToLowerInvariant(),(i,n)=>Say($"Exporting   ·   segment {i} of {n}"),exportCancel.Token);
         exportWork=job;
         try{var path=await job;Say("Saved to library · "+Path.GetFileName(path));if(!closing){ReloadBin();Exported?.Invoke();}}
@@ -263,7 +286,7 @@ public partial class AssemblyWindow : Window
         if(canClose)return;e.Cancel=true;if(closing)return;closing=true;
         if(loaded && ProjectName.IsKeyboardFocusWithin)NameChanged(ProjectName,null!);
         life.Cancel();Pause();timer.Stop();ClosePlayers();
-        var jobs=warmJobs.Values.Cast<Task>().Concat(probes.Values).Concat(additions).Append(Monitor.ClearVideo()).Append(libraryWork??Task.CompletedTask).Append(exportWork??Task.CompletedTask);
+        var jobs=warmJobs.Values.Concat(prepared.Values.SelectMany(p=>p.Jobs.Values)).Concat(probes.Values).Concat(additions).Concat(binThumbnails).Append(Monitor.ClearVideo()).Append(libraryWork??Task.CompletedTask).Append(exportWork??Task.CompletedTask);
         try{await Task.WhenAll(jobs.ToArray());}catch(Exception){}
         Home.Clear(folder);life.Dispose();canClose=true;_=Dispatcher.BeginInvoke(Close);
     }

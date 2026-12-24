@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     readonly EventWaitHandle showEvent=new(false,EventResetMode.AutoReset,@"Local\MomentsStudio_Show");
     RegisteredWaitHandle? waiter;
     readonly HashSet<int> failedGames=[];
-    int mode,page,gamePid,scanTick,libraryGeneration;
+    int mode,page,gamePid,scanTick;
     bool initialized,quitting,closed,hotkeyOk;
     Capture? capture; RectI? region;
     nint hwnd;
@@ -66,7 +66,7 @@ public partial class MainWindow : Window
     }
     async void OnClosing(object? s,CancelEventArgs e)
     {
-        if(closed)return;e.Cancel=true;if(quitting)return;quitting=true;timer.Stop();lolTimer.Stop();lolLife.Cancel();await StopUpdates();Message("Finishing recording…");
+        if(closed)return;e.Cancel=true;if(quitting)return;quitting=true;StopLibraryWork();timer.Stop();lolTimer.Stop();lolLife.Cancel();await StopUpdates();Message("Finishing recording…");
         if(deleteWork is { } deletion){try{await deletion;}catch(Exception ex){Home.Log("Library deletion: "+ex.Message);}}
         await Editing.CloseAll();
         await gate.WaitAsync();try{if(capture!=null)await StopCapture();}catch(Exception ex){Home.Log(ex.ToString());}
@@ -182,6 +182,7 @@ public partial class MainWindow : Window
         try{Editing.OpenTimeline();}catch(Exception ex){Message(ex.Message);}
     }
     void ShowPage(int n){
+        if(page==1 && n!=1)StopLibraryWork();
         page=n;PageTitle.Text=new[]{"Capture","Library","Settings"}[n];
         FrameworkElement[] pages=[CapturePage,LibraryPage,SettingsPage];var nav=new[]{CaptureNav,LibraryNav,SettingsNav};
         for(int i=0;i<3;i++){pages[i].Visibility=i==n?Visibility.Visible:Visibility.Collapsed;nav[i].Background=(i==n?(Brush)FindResource("SelectedSurface"):Brushes.Transparent);nav[i].Foreground=(Brush)FindResource(i==n?"Mint":"Dim");}

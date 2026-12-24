@@ -73,7 +73,7 @@
     <TextBlock x:Name="BatchSummary" Style="{StaticResource Sub}" Margin="0,3,0,0" TextWrapping="Wrap"/>
    </StackPanel>
   </Border>
-  <ScrollViewer x:Name="LibraryScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/></ScrollViewer>
+  <ScrollViewer x:Name="LibraryScroll" ScrollChanged="LibraryScrolled" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ClipList" SizeChanged="LibraryResized"/></ScrollViewer>
  </DockPanel>
  <TextBlock x:Name="Notice" Grid.Row="2" Text="Ready to record" Style="{StaticResource Sub}" TextTrimming="CharacterEllipsis" MaxHeight="48" Margin="0,12,0,0"/>
  </Grid></Grid></Window>

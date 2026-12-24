@@ -18,7 +18,7 @@ public partial class MainWindow
         if(page!=1 || libraryBusy || quitting || installingUpdate || updateHandedOff)return;
         var files=libraryEntries.Where(entry=>batchSelection.Contains(entry.File.FullName)).Select(entry=>entry.File).ToArray();
         if(files.Length==0)return;
-        int hidden=files.Count(file=>!visibleCards.ContainsKey(file.FullName));
+        int hidden=files.Length-visibleLibrary.Count(entry=>batchSelection.Contains(entry.File.FullName));
         var dialog=new DeleteRecordingsDialog(files,hidden){Owner=this};
         if(dialog.ShowDialog()!=true)return;
 
@@ -28,7 +28,7 @@ public partial class MainWindow
             UpdateBatchControls();UpdateButtons(updateCancel!=null);
             var (removed,errors)=await job;
             if(quitting)return;
-            LoadLibrary();Editing.RefreshTimelineLibrary();
+            await LoadLibraryAsync();Editing.RefreshTimelineLibrary();
             string status=removed==1?"1 recording deleted.":$"{removed} recordings deleted.";
             if(errors.Count>0){
                 status+=" "+string.Join(Environment.NewLine,errors);
