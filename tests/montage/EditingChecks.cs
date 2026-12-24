@@ -109,6 +109,7 @@ internal static class EditingChecks
         try{reopened.OpenProject(broken);throw new Exception("invalid project accepted");}catch(System.Text.Json.JsonException){}
         Check(reopened.ProjectFile==projectB && Field<Sequence>(reopened,"edit").Clips.SequenceEqual(savedB.Clips),"failed open replaced current project");
         reopened.Width=940;reopened.Height=660;reopened.Activate();await Task.Delay(200);Shot(reopened,Path.Combine(reports,"named-montage-project.png"));
+        await CheckLargeMontage(reopened,a,ai,b,bi,reports,note);
         await workspace.CloseAll();Check(!workspace.HasWindows&&!second.IsVisible&&!reopened.IsVisible,"independent windows did not finish asynchronous cleanup");
         Check(El<Button>(main,"DownloadUpdateButton").IsEnabled,"update stayed blocked after editor cleanup");
         note("Auto-cut timeline: opened and reused the montage, appended separate overlapping kills and limited own deaths with selected audio and batch undo.");
@@ -116,6 +117,41 @@ internal static class EditingChecks
         note("Range sends: reversed A/B, kept cuts, selected audio, mixed FPS, source offsets, append-only edits, one-step undo/redo, queued sends, concurrent rename, empty range, close race and draft reopen passed.");
         note("Selected-range MP4: decoded source colors, duration and enabled/disabled audio frequencies verified.");
         note("Projects: named save-as, autosave, retained old draft, new/open isolation, fresh undo history, last-project restore, malformed-file recovery and pending-send project-switch race passed.");
+    }
+    static async Task CheckLargeMontage(AssemblyWindow window,string a,ClipInfo ai,string b,ClipInfo bi,string reports,Action<string> note){
+        string tail=Path.Combine(reports,"Last source.mp4");File.Copy(b,tail,true);
+        var future=new TaskCompletionSource<ClipInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Field<Dictionary<string,Task<ClipInfo>>>(window,"probes")[tail]=future.Task;
+        var sequence=new Sequence{Title="222 cuts",Muted=[-2]};
+        for(int i=0;i<222;i++){
+            int kind=i%3;
+            string file=i==221?tail:kind==2?b:a;
+            double start=kind==1?1.25:0;
+            sequence=sequence.Add(file,kind==2?bi:ai,1,sequence.End,new Interval(start,start+.75));
+        }
+        string path=Path.Combine(reports,"222-cuts.moments");sequence.Save(path);
+        var monitor=El<RgbVideoView>(window,"Monitor");
+        var colors=new List<int>();var elapsed=System.Diagnostics.Stopwatch.StartNew();
+        void CaptureFrame(){
+            var bitmap=(BitmapSource)monitor.Source;byte[] pixel=new byte[4];
+            bitmap.CopyPixels(new Int32Rect(1,1,1,1),pixel,4,0);
+            colors.Add(Array.IndexOf(pixel,pixel.Take(3).Max()));
+        }
+        try{
+            window.OpenProject(path);
+            Click(window,"ExportButton");
+            monitor.PlaybackFrameReady+=CaptureFrame;Click(window,"Play");
+            await Wait(()=>colors.Count>=3);
+            Check(colors.Take(3).SequenceEqual(new[]{2,1,0}),"preview did not display red, green and blue across 222 cuts");
+            Check(!future.Task.IsCompleted && Field<Task?>(window,"exportWork") is {IsCompleted:false},"whole-project preparation or export blocked preview");
+            note($"Preview: 222 cuts, 2 audio lanes, background export and a blocked last source. Red, green and blue decoded across three cuts in {elapsed.Elapsed.TotalSeconds:F2}s.");
+            Click(window,"Play");int frame=Field<int>(window,"frame");await Task.Delay(150);
+            Check(frame>0 && frame==Field<int>(window,"frame"),"long montage did not pause");
+        }finally{
+            monitor.PlaybackFrameReady-=CaptureFrame;future.TrySetResult(bi);
+            if(Field<Task?>(window,"exportWork") is {IsCompleted:false})Click(window,"ExportButton");
+            await Wait(()=>Field<Task?>(window,"exportWork")==null);
+        }
     }
     static async Task CheckAutoCut(Editor preview,Sequence initial,ClipInfo media,string source,string draft){
         var target=El<ComboBox>(preview,"AutoCutTarget");

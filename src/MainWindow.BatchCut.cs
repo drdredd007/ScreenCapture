@@ -46,7 +46,7 @@ public partial class MainWindow
             else if(e.Key==Key.Escape){e.Handled=true;ClearLibrarySelection(card,e);}
             else if(e.Key==Key.A && Keyboard.Modifiers==ModifierKeys.Control){
                 e.Handled=true;
-                if(!libraryBusy){batchSelection.UnionWith(visibleCards.Keys);UpdateBatchControls();}
+                if(!libraryBusy){batchSelection.UnionWith(visibleLibrary.Select(e=>e.File.FullName));UpdateBatchControls();}
             }
         };
 
@@ -71,7 +71,7 @@ public partial class MainWindow
 
     void SelectVisibleRecordings(object sender,RoutedEventArgs e){
         if(libraryBusy)return;
-        var paths=visibleCards.Keys;
+        var paths=visibleLibrary.Select(e=>e.File.FullName);
         if(paths.All(batchSelection.Contains))batchSelection.ExceptWith(paths);
         else batchSelection.UnionWith(paths);
         UpdateBatchControls();
@@ -87,24 +87,22 @@ public partial class MainWindow
 
     double[] BatchTimes(LibraryEntry entry)=>BatchEvent.SelectedIndex==1?entry.DeathTimes:entry.KillTimes;
 
+    void StyleSelection(string path,Button card){
+        bool selected=batchSelection.Contains(path);
+        card.Background=(Brush)FindResource(selected?"SelectedSurface":"Panel");
+        card.BorderBrush=(Brush)FindResource(selected?"Mint":"Line");
+        AutomationProperties.SetItemStatus(card,selected?"Selected":"");
+    }
+
     void UpdateBatchControls(){
         if(BatchSummary==null)return;
-        var normal=(Brush)FindResource("Panel");
-        var selectedSurface=(Brush)FindResource("SelectedSurface");
-        var border=(Brush)FindResource("Line");
-        var accent=(Brush)FindResource("Mint");
-        foreach(var (path,card) in visibleCards){
-            bool selected=batchSelection.Contains(path);
-            card.Background=selected?selectedSurface:normal;
-            card.BorderBrush=selected?accent:border;
-            AutomationProperties.SetItemStatus(card,selected?"Selected":"");
-        }
+        foreach(var (path,card) in visibleCards)StyleSelection(path,card);
         BatchPanel.Visibility=batchSelection.Count==0?Visibility.Collapsed:Visibility.Visible;
         int count=libraryEntries.Where(entry=>batchSelection.Contains(entry.File.FullName)).Sum(entry=>BatchTimes(entry).Length);
         bool valid=BatchTiming(out _,out _);
         BatchOptions.IsEnabled=!libraryBusy;
-        BatchVisible.IsEnabled=visibleCards.Count>0;
-        BatchVisible.Content=visibleCards.Count>0 && visibleCards.Keys.All(batchSelection.Contains)?"Deselect visible":"Select visible";
+        BatchVisible.IsEnabled=visibleLibrary.Length>0;
+        BatchVisible.Content=visibleLibrary.Length>0 && visibleLibrary.All(e=>batchSelection.Contains(e.File.FullName))?"Deselect visible":"Select visible";
         BatchSend.IsEnabled=!libraryBusy && count>0 && valid;
         if(deleteWork!=null)BatchSummary.Text="Deleting selected recordings…";
         else if(batchSending)BatchSummary.Text="Adding episodes to the timeline…";

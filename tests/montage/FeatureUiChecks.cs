@@ -149,6 +149,38 @@ internal static class FeatureUiChecks
             File.Exists(source) && File.Exists(source+".events.json"),"retry failed or unselected recording modified");
     }
 
+    static async Task CheckLargeLibrary(MainWindow window,string source,Action<string> note){
+        Click(window,"CaptureNav");
+        string folder=Directory.CreateDirectory(Path.Combine(Home.Videos,"large-catalog-fixture")).FullName;
+        string sample=Path.Combine(folder,"bulk-000.mp4");
+        await Proc.Run("ffmpeg",["-v","error","-y","-i",source,"-t","0.2","-c","copy",sample]);
+        var files=Enumerable.Range(0,274).Select(i=>Path.Combine(folder,$"bulk-{i:000}.mp4")).ToArray();
+        var date=DateTime.Today.AddDays(-2).AddHours(12);
+        for(int i=0;i<files.Length;i++){
+            if(i!=0)File.Copy(sample,files[i],true);
+            File.SetCreationTime(files[i],date.AddSeconds(i));
+            new ClipEvents("League of Legends",[new("Death",.1,100)]).Save(files[i]);
+        }
+        Find<TextBox>(window,"Search").Text="bulk-";
+        var elapsed=System.Diagnostics.Stopwatch.StartNew();Click(window,"LibraryNav");
+        async Task Until(Func<bool> ready){
+            for(int i=0;i<300;i++){if(ready())return;await Task.Delay(50);}
+            throw new Exception("Large library timed out: "+Find<TextBlock>(window,"LibraryCount").Text);
+        }
+        await Until(()=>Cards(window).Any(c=>Equals(c.ToolTip,"bulk-273.mp4")));
+        var firstPaint=elapsed.Elapsed;
+        await Until(()=>Images(Find<StackPanel>(window,"ClipList")).Any(i=>Equals(i.Tag,"ClipThumbnail") && i.Source!=null));
+        Require(Cards(window).Count()<60 && !File.Exists(Media.ThumbnailPath(new FileInfo(files[137]))),"offscreen catalog eagerly created controls or decoded thumbnails");
+        window.SelectRecording(files[^1],ModifierKeys.None);
+        Find<ScrollViewer>(window,"LibraryScroll").ScrollToEnd();
+        await Until(()=>Cards(window).Any(c=>Equals(c.ToolTip,"bulk-000.mp4")));
+        window.SelectRecording(files[0],ModifierKeys.Shift);
+        Require(Find<TextBlock>(window,"BatchSummary").Text.Contains("274 selected"),"range selection omitted unrealized cards");
+        note($"Cold filtered library: 274 recordings, first cards in {firstPaint.TotalMilliseconds:F0} ms, direct jump and Shift selection across all 274 passed.");
+        Click(window,"BatchClear");Click(window,"CaptureNav");
+        Find<TextBox>(window,"Search").Text="does-not-exist";Click(window,"LibraryNav");
+    }
+
     public static async Task Run(Action<string> note,string reportDirectory){
         new Settings{Auto=false,LibraryTiles=false}.Save();
         string source=Path.Combine(Home.Videos,"LoL · Match highlights.mp4");
@@ -228,6 +260,7 @@ internal static class FeatureUiChecks
         preview.Close();for(int i=0;i<100 && preview.IsVisible;i++)await Task.Delay(50);
         await CheckBatchCut(window,source,incomplete,reportDirectory);
         await CheckDelete(window,source);
+        await CheckLargeLibrary(window,source,note);
         Find<TextBox>(window,"Search").Text="does-not-exist";await Layout(window);Require(Cards(window).Count()==0,"empty search");
         window.Width=1090;window.Height=750;Click(window,"SettingsNav");await Layout(window);
         var options=Find<WrapPanel>(window,"LolEventOptions").Children.OfType<CheckBox>().ToArray();

@@ -19,13 +19,15 @@ public sealed class RgbVideoView : Image
     WriteableBitmap? bitmap;
     public event Action<string>? Failed;
 
-    internal void Display(string path,ClipInfo info,double time,bool play,bool seek=false)
+    internal event Action? PlaybackFrameReady;
+
+    internal bool Display(string path,ClipInfo info,double time,bool play,bool seek=false)
     {
         double frameDuration=1/Math.Clamp(info.Fps>0?info.Fps:30,1,240);
         time=Math.Clamp(time,0,Math.Max(0,info.Duration-frameDuration));
         bool same=string.Equals(file,path,StringComparison.OrdinalIgnoreCase);
         double previous=Volatile.Read(ref desired);Volatile.Write(ref desired,time);
-        if(same && play==running && ((!seek && play) || Math.Abs(previous-time)<.0001))return;
+        if(same && play==running && ((!seek && play) || Math.Abs(previous-time)<.0001))return false;
         bool switched=!same;
         file=path;running=play;int version=++revision;
         stop?.Cancel();var cancel=new CancellationTokenSource();stop=cancel;
@@ -41,6 +43,7 @@ public sealed class RgbVideoView : Image
                 if(!cancel.IsCancellationRequested)await Dispatcher.InvokeAsync(()=>{if(revision==version)Failed?.Invoke(ex.Message);});
             }finally{await Dispatcher.InvokeAsync(()=>{if(stop==cancel)stop=null;});cancel.Dispose();}
         });
+        return true;
     }
     async Task Decode(string path,ClipInfo info,double start,bool play,int version,CancellationToken token)
     {
@@ -77,6 +80,7 @@ public sealed class RgbVideoView : Image
                     if(bitmap==null || bitmap.PixelWidth!=w || bitmap.PixelHeight!=h)bitmap=new WriteableBitmap(w,h,96,96,PixelFormats.Bgr32,null);
                     bitmap.WritePixels(new Int32Rect(0,0,w,h),pixels,w*4,0);
                     if(Source!=bitmap)Source=bitmap;
+                    if(play && count==1)PlaybackFrameReady?.Invoke();
                 },DispatcherPriority.Render,token);
             }
             await p.WaitForExitAsync(token).ConfigureAwait(false);string err=await error.ConfigureAwait(false);

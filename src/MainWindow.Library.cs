@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 namespace Moments;
 public partial class MainWindow
 {
@@ -16,7 +17,17 @@ public partial class MainWindow
             ChampionName?.Contains(query,StringComparison.OrdinalIgnoreCase)==true || Portrait?.Name.Contains(query,StringComparison.OrdinalIgnoreCase)==true;
     }
     LibraryEntry[] libraryEntries=[];
-    bool refreshingChampions;
+    sealed class CardBlock(Panel panel,LibraryEntry[] entries){
+        public Panel Panel {get;}=panel;
+        public LibraryEntry[] Entries {get;}=entries;
+        public CancellationTokenSource? Thumbnails;
+    }
+    readonly List<CardBlock> cardBlocks=[];
+    readonly SemaphoreSlim thumbnailSlots=new(2);
+    CancellationTokenSource? catalogScan;
+    bool refreshingChampions,viewportQueued;
+    int libraryColumns;
+    int TileColumns()=>Math.Max(1,(int)(ClipList.ActualWidth/270));
     void RefreshLibraryViewButtons(){
         ListViewButton.Background=(Brush)FindResource(cfg.LibraryTiles?"Panel":"SelectedSurface");
         TilesViewButton.Background=(Brush)FindResource(cfg.LibraryTiles?"SelectedSurface":"Panel");
@@ -28,8 +39,11 @@ public partial class MainWindow
         cfg.LibraryTiles=tiles;cfg.Save();RefreshLibraryViewButtons();RenderLibrary();
     }
     void LibraryResized(object sender,SizeChangedEventArgs e){
-        if(!initialized || !cfg.LibraryTiles)return;
+        if(!initialized || page!=1 || !cfg.LibraryTiles || !e.WidthChanged)return;
+        if(libraryColumns!=TileColumns()){RenderLibrary();return;}
         double width=LibraryLayout.TileWidth(ClipList.ActualWidth);
+        foreach(var block in cardBlocks.Where(b=>b.Panel.Children.Count==0))
+            block.Panel.Height=BlockHeight(block.Entries.Length);
         foreach(var wrap in ClipList.Children.OfType<WrapPanel>())foreach(var button in wrap.Children.OfType<Button>()){
             button.Width=width;button.Height=double.NaN;button.MinHeight=(width-18)*9/16+108;
             if(button.Content is StackPanel stack && stack.Children[0] is Border preview)preview.Height=(width-18)*9/16;
@@ -137,13 +151,35 @@ public partial class MainWindow
         };
         return jump;
     }
-    void LoadLibrary(){
-        libraryEntries=new DirectoryInfo(Home.Videos).EnumerateFiles("*",SearchOption.AllDirectories)
+    void StopLibraryWork(){
+        catalogScan?.Cancel();catalogScan=null;
+        foreach(var block in cardBlocks)block.Thumbnails?.Cancel();
+        cardBlocks.Clear();visibleCards.Clear();ClipList.Children.Clear();
+    }
+
+    void LoadLibrary()=>_=LoadLibraryAsync();
+    async Task LoadLibraryAsync(){
+        catalogScan?.Cancel();
+        using var scan=new CancellationTokenSource();catalogScan=scan;
+        if(libraryEntries.Length==0)LibraryCount.Text="Loading recordings…";
+        try{
+            var entries=await Task.Run(()=>ReadCatalog(scan.Token),scan.Token);
+            if(scan.IsCancellationRequested || page!=1 || quitting)return;
+            libraryEntries=entries;RefreshCatalog();
+        }catch(OperationCanceledException) when(scan.IsCancellationRequested){}
+        catch(Exception ex){if(!scan.IsCancellationRequested){LibraryCount.Text="Could not load recordings.";Message(ex.Message);}}
+        finally{if(catalogScan==scan)catalogScan=null;}
+    }
+    static LibraryEntry[] ReadCatalog(CancellationToken token){
+        return new DirectoryInfo(Home.Videos).EnumerateFiles("*",SearchOption.AllDirectories)
             .Where(f=>f.Extension.ToLowerInvariant() is ".mp4" or ".mkv" or ".webm")
             .OrderByDescending(f=>f.CreationTimeUtc).Select(file=>{
-                var markers=ClipEvents.Read(file.FullName);
+                token.ThrowIfCancellationRequested();
+                var markers=File.Exists(file.FullName+".events.json")?ClipEvents.Read(file.FullName):null;
                 return new LibraryEntry(file,markers,ChampionPortraits.Find(markers?.Match));
             }).ToArray();
+    }
+    void RefreshCatalog(){
         batchSelection.IntersectWith(libraryEntries.Select(e=>e.File.FullName));
         var selected=(ChampionFilter.SelectedItem as ChampionChoice)?.Key;
         var choices=libraryEntries.Where(e=>!string.IsNullOrWhiteSpace(e.ChampionKey)).DistinctBy(e=>e.ChampionKey,StringComparer.OrdinalIgnoreCase)
@@ -161,8 +197,10 @@ public partial class MainWindow
         if(initialized && page==1 && !refreshingChampions)RenderLibrary();
     }
 
-    async void RenderLibrary(){
-        int generation=++libraryGeneration;
+    void RenderLibrary(){
+        foreach(var block in cardBlocks)block.Thumbnails?.Cancel();
+        cardBlocks.Clear();
+        libraryColumns=TileColumns();
         ClipList.Children.Clear();
         visibleCards.Clear();
         string query=Search.Text.Trim();
@@ -172,16 +210,62 @@ public partial class MainWindow
         visibleLibrary=files;
         LibraryCount.Text=files.Length>0?$"Recordings: {files.Length}   ·   Ctrl / Shift to select":
             libraryEntries.Length==0?"No recordings yet. Your recordings and exports will appear here.":"No matches";
-        var thumbnails=new List<(Image,FileInfo)>();
         foreach(var group in files.GroupBy(e=>e.File.CreationTime.Date)){
             ClipList.Children.Add(new TextBlock{Text=group.Key.ToString("MMM d, yyyy",System.Globalization.CultureInfo.GetCultureInfo("en-US")),Style=(Style)FindResource("Kicker"),Margin=new Thickness(0,16,0,7)});
-            Panel container=cfg.LibraryTiles?new WrapPanel():new StackPanel();ClipList.Children.Add(container);
-            foreach(var file in group)container.Children.Add(LibraryCard(file,cfg.LibraryTiles,thumbnails));
+            // Each placeholder occupies its scroll space even before its controls exist.
+            int chunk=files.Length<=16?16:cfg.LibraryTiles?libraryColumns:4;
+            foreach(var entries in group.Chunk(chunk)){
+                Panel panel=cfg.LibraryTiles?new WrapPanel():new StackPanel();
+                panel.Height=BlockHeight(entries.Length);
+                ClipList.Children.Add(panel);cardBlocks.Add(new(panel,entries));
+            }
         }
-        UpdateBatchControls();
-        foreach(var (image,file) in thumbnails){
-            if(generation!=libraryGeneration || page!=1 || quitting)return;
-            try{image.Source=await Media.Thumbnail(file);}catch(Exception ex){Home.Log("Thumbnail: "+ex.Message);}
-        }
+        UpdateBatchControls();QueueViewport();
+    }
+    double BlockHeight(int count){
+        double tileHeight=(LibraryLayout.TileWidth(ClipList.ActualWidth)-18)*9/16+118;
+        return cfg.LibraryTiles?Math.Ceiling((double)count/libraryColumns)*tileHeight:count*82;
+    }
+    void LibraryScrolled(object sender,ScrollChangedEventArgs e)=>QueueViewport();
+    void QueueViewport(){
+        if(viewportQueued || page!=1 || quitting)return;
+        viewportQueued=true;
+        Dispatcher.InvokeAsync(()=>{
+            viewportQueued=false;
+            if(page!=1 || quitting || LibraryScroll.ViewportHeight<=0)return;
+            double height=LibraryScroll.ViewportHeight;
+            var blocks=cardBlocks.Select(block=>(block,top:block.Panel.TranslatePoint(new Point(),LibraryScroll).Y)).ToArray();
+            foreach(var (block,top) in blocks.OrderBy(item=>Math.Max(0,Math.Max(item.top-height,-item.top-item.block.Panel.ActualHeight)))){
+                var panel=block.Panel;
+                bool nearby=visibleLibrary.Length<=16 || (top<height*1.5 && top+panel.ActualHeight>=-height*.5);
+                if(nearby && panel.Children.Count==0){
+                    var thumbnails=new List<(Image,FileInfo)>();
+                    panel.Height=double.NaN;
+                    foreach(var entry in block.Entries){
+                        var card=LibraryCard(entry,cfg.LibraryTiles,thumbnails);
+                        panel.Children.Add(card);StyleSelection(entry.File.FullName,card);
+                    }
+                    _=LoadBlockThumbnails(block,thumbnails);
+                }else if(!nearby && panel.Children.Count>0 && !panel.IsKeyboardFocusWithin){
+                    block.Thumbnails?.Cancel();panel.Height=panel.ActualHeight;
+                    panel.Children.Clear();
+                    foreach(var entry in block.Entries)visibleCards.Remove(entry.File.FullName);
+                }
+            }
+        },DispatcherPriority.Loaded);
+    }
+    async Task LoadBlockThumbnails(CardBlock block,List<(Image Image,FileInfo File)> thumbnails){
+        using var cancel=new CancellationTokenSource();block.Thumbnails=cancel;
+        try{
+            foreach(var (image,file) in thumbnails){
+                await thumbnailSlots.WaitAsync(cancel.Token);
+                try{
+                    var thumb=await Task.Run(()=>Media.Thumbnail(file,cancel.Token),cancel.Token);
+                    if(!cancel.IsCancellationRequested)image.Source=thumb;
+                }catch(Exception ex) when(ex is not OperationCanceledException){Home.Log("Thumbnail: "+ex.Message);}
+                finally{thumbnailSlots.Release();}
+            }
+        }catch(OperationCanceledException) when(cancel.IsCancellationRequested){}
+        finally{if(block.Thumbnails==cancel)block.Thumbnails=null;}
     }
 }

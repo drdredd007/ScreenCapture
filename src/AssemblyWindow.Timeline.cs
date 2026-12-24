@@ -72,8 +72,8 @@ public partial class AssemblyWindow
                 if(x+w<left || x>right)continue;
                 var ink=c.Lane>0?videoInk:c.Lane%2==0?micInk:audioInk;
                 var body=new Grid{ClipToBounds=true};
-                if(c.Lane<0 && prepared.TryGetValue(c.File,out var asset) && asset.Audio.TryGetValue(c.Stream,out var stem))
-                    body.Children.Add(Wave(stem.Peaks,c,ink,w,asset.Info.Duration*edit.Fps,left-x,right-x));
+                if(c.Lane<0 && prepared.TryGetValue(c.File,out var asset) && asset.Audio.TryGetValue(Stem(c),out var stem))
+                    body.Children.Add(Wave(stem.Peaks,c,ink,w,Stem(c),left-x,right-x));
                 string title=Home.ClipTitle(c.File);
                 if(c.Lane<0){
                     string? name=c.AudioName;
@@ -93,20 +93,20 @@ public partial class AssemblyWindow
             var chosen=edit.Clips.FirstOrDefault(c=>c.Id==selected);DeleteButton.IsEnabled=chosen!=null;UnlinkButton.IsEnabled=chosen?.Link!=null;SplitButton.IsEnabled=edit.End>0;
         }finally{drawing=false;}
     }
-    static System.Windows.Shapes.Path Wave(double[] peaks,TimelineClip clip,Brush color,double width,double sourceFrames,double left,double right)
+    static System.Windows.Shapes.Path Wave(double[] peaks,TimelineClip clip,Brush color,double width,StemKey stem,double left,double right)
     {
         double from=Math.Clamp(left,0,width),to=Math.Clamp(right,from,width);
         int bins=Math.Max(1,(int)Math.Ceiling((to-from)/3));var g=new StreamGeometry();
         using(var pen=g.Open()){
             pen.BeginFigure(new Point(from,23),true,true);
             for(int i=0;i<=bins;i++){
-                double x=from+(to-from)*i/bins,source=clip.In+clip.Length*x/width;
-                int index=Math.Clamp((int)(source/Math.Max(1,sourceFrames)*peaks.Length),0,peaks.Length-1);
+                double x=from+(to-from)*i/bins,source=clip.In-stem.Start+clip.Length*x/width;
+                int index=Math.Clamp((int)(source/Math.Max(1,stem.Frames)*peaks.Length),0,peaks.Length-1);
                 pen.LineTo(new Point(x,23-10*Math.Sqrt(peaks[index])),true,false);
             }
             for(int i=bins;i>=0;i--){
-                double x=from+(to-from)*i/bins,source=clip.In+clip.Length*x/width;
-                int index=Math.Clamp((int)(source/Math.Max(1,sourceFrames)*peaks.Length),0,peaks.Length-1);
+                double x=from+(to-from)*i/bins,source=clip.In-stem.Start+clip.Length*x/width;
+                int index=Math.Clamp((int)(source/Math.Max(1,stem.Frames)*peaks.Length),0,peaks.Length-1);
                 pen.LineTo(new Point(x,24+10*Math.Sqrt(peaks[index])),true,false);
             }
         }

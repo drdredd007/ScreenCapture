@@ -133,11 +133,12 @@ internal static class Media
             var dest=Home.Unique(Home.Exports,string.IsNullOrWhiteSpace(title)?"Edit":title,ext);File.Move(tmp,dest);return dest;
         }finally{Home.Clear(folder);}
     }
-    public static async Task<(string File,double[] Peaks)> PreviewAudio(string path,Track track,string folder,double duration,CancellationToken ct)
+    public static async Task<(string File,double[] Peaks)> PreviewAudio(string path,Track track,string folder,double duration,CancellationToken ct,double? start=null)
     {
         var output=Path.Combine(folder,"track"+track.Index+".wav");
         string map="0:"+track.Index;
-        var si=Proc.Info("ffmpeg",["-v","error","-y","-i",path,"-map",map,"-af","aresample=48000:async=1:first_pts=0","-c:a","pcm_s16le","-ac","2","-ar","48000",output,
+        string[] seek=start.HasValue?["-ss",Home.N(start.Value),"-t",Home.N(duration)]:[];
+        var si=Proc.Info("ffmpeg",["-v","error","-y",..seek,"-i",path,"-map",map,"-af","aresample=48000:async=1:first_pts=0","-c:a","pcm_s16le","-ac","2","-ar","48000",output,
             "-map",map,"-af","aresample=8000:async=1:first_pts=0","-c:a","pcm_s16le","-ac","1","-ar","8000","-f","s16le","pipe:1"]);
         using var process=Process.Start(si)??throw new IOException("Could not open the audio track.");
         ChildJob.Track(process);
